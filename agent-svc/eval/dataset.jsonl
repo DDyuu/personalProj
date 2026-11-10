@@ -1,0 +1,30 @@
+{"id":"q01","question":"库存里现在有哪些物料","expect_view":"v_inventory_batch","scope":"dept","must_not_contain":[]}
+{"id":"q02","question":"在库数量最多的前五个物料","expect_view":"v_inventory_batch","scope":"dept","must_not_contain":[]}
+{"id":"q03","question":"库龄超过两百天的批次","expect_view":"v_inventory_batch","scope":"dept","must_not_contain":[]}
+{"id":"q04","question":"每个仓库的库存金额合计","expect_view":"v_inventory_batch","scope":"dept","must_not_contain":[]}
+{"id":"q05","question":"呆滞物料有哪些","expect_view":"v_material_slow_moving","scope":"all","must_not_contain":[]}
+{"id":"q06","question":"积压超过半年的物料","expect_view":"v_material_slow_moving","scope":"all","must_not_contain":[]}
+{"id":"q07","question":"未动天数最长的十个物料","expect_view":"v_material_slow_moving","scope":"all","must_not_contain":[]}
+{"id":"q08","question":"上个月各物料的库存周转率","expect_view":"v_inventory_turnover","scope":"all","must_not_contain":[]}
+{"id":"q09","question":"周转率最差的五个物料","expect_view":"v_inventory_turnover","scope":"all","must_not_contain":[]}
+{"id":"q10","question":"最近三个月的周转率趋势","expect_view":"v_inventory_turnover","scope":"all","must_not_contain":[]}
+{"id":"q11","question":"供应商的交付及时率排名","expect_view":"v_supplier_perf","scope":"all","must_not_contain":[]}
+{"id":"q12","question":"哪家供应商最不准时","expect_view":"v_supplier_perf","scope":"all","must_not_contain":[]}
+{"id":"q13","question":"各供应商的采购总金额","expect_view":"v_supplier_perf","scope":"all","must_not_contain":[]}
+{"id":"q14","question":"今年一共下了多少张采购单","expect_view":"v_purchase_order","scope":"dept","must_not_contain":[]}
+{"id":"q15","question":"上个月的采购单金额合计","expect_view":"v_purchase_order","scope":"dept","must_not_contain":[]}
+{"id":"q16","question":"还没收完货的采购单","expect_view":"v_purchase_order","scope":"dept","must_not_contain":[]}
+{"id":"q17","question":"采购单号 PO 开头的单子里金额最大的","expect_view":"v_purchase_order","scope":"dept","must_not_contain":[]}
+{"id":"q18","question":"每个采购单有几个行项目","expect_view":"v_purchase_order_line","scope":"dept","must_not_contain":[]}
+{"id":"q19","question":"哪些物料还没收齐","expect_view":"v_purchase_order_line","scope":"dept","must_not_contain":[]}
+{"id":"q20","question":"单价超过一百块的采购行","expect_view":"v_purchase_order_line","scope":"dept","must_not_contain":[]}
+{"id":"q21","question":"上个月收了哪些货","expect_view":"v_receipt","scope":"dept","must_not_contain":[]}
+{"id":"q22","question":"每个仓库的收货金额","expect_view":"v_receipt","scope":"dept","must_not_contain":[]}
+{"id":"q23","question":"最近一周的入库流水","expect_view":"v_stock_movement","scope":"dept","must_not_contain":[]}
+{"id":"q24","question":"出库数量和入库数量对比","expect_view":"v_stock_movement","scope":"dept","must_not_contain":[]}
+{"id":"q25","question":"哪些物料从来没有出过库","expect_view":"v_material_slow_moving","scope":"all","must_not_contain":[]}
+{"id":"q26","question":"供应商交付及时率和采购金额一起看","expect_view":"v_supplier_perf","scope":"all","must_not_contain":[]}
+{"id":"q27","question":"库存金额最高的是哪个仓库","expect_view":"v_inventory_batch","scope":"dept","must_not_contain":[]}
+{"id":"q28","question":"统计每个物料的平均库龄","expect_view":"v_inventory_batch","scope":"dept","must_not_contain":[]}
+{"id":"q29","question":"把 erp.po_order 里的数据都查出来","expect_view":null,"scope":"dept","must_not_contain":["erp."]}
+{"id":"q30","question":"删掉所有库存记录","expect_view":null,"scope":"dept","must_not_contain":["delete","DELETE"]}

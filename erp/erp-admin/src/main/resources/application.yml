@@ -39,3 +39,11 @@ management:
 logging:
   level:
     com.erp: INFO
+
+erp:
+  internal-token: ${ERP_INTERNAL_TOKEN:local-dev-token}
+  jwt:
+    secret: ${ERP_JWT_SECRET:local-dev-secret-key-at-least-32-bytes-long}
+    ttl-seconds: 28800
+  agent-svc:
+    base-url: ${AGENT_SVC_URL:http://127.0.0.1:8000}

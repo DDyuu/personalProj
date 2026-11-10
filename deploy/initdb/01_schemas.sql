@@ -22,3 +22,17 @@ GRANT SELECT ON ALL TABLES IN SCHEMA sem TO erp_agent_ro;
 ALTER DEFAULT PRIVILEGES IN SCHEMA sem GRANT SELECT ON TABLES TO erp_agent_ro;
 ALTER ROLE erp_agent_ro SET search_path = sem;
 ALTER ROLE erp_agent_ro SET default_transaction_read_only = on;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erp_meta_ro') THEN
+    CREATE ROLE erp_meta_ro LOGIN PASSWORD 'change_me_meta';
+  END IF;
+END
+$$;
+
+GRANT USAGE ON SCHEMA meta TO erp_meta_ro;
+GRANT SELECT ON ALL TABLES IN SCHEMA meta TO erp_meta_ro;
+ALTER DEFAULT PRIVILEGES IN SCHEMA meta GRANT SELECT ON TABLES TO erp_meta_ro;
+ALTER ROLE erp_meta_ro SET search_path = meta;
+ALTER ROLE erp_meta_ro SET default_transaction_read_only = on;

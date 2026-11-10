@@ -50,6 +50,30 @@ services:
       retries: 6
     restart: unless-stopped
 
+  agent-svc:
+    build:
+      context: ../agent-svc
+    container_name: erp-agent-svc
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      AGENT_RO_USER: ${AGENT_RO_USER}
+      AGENT_RO_PASSWORD: ${AGENT_RO_PASSWORD}
+      META_RO_USER: ${META_RO_USER}
+      META_RO_PASSWORD: ${META_RO_PASSWORD}
+      ERP_BASE_URL: ${ERP_BASE_URL:-}
+      ERP_INTERNAL_TOKEN: ${ERP_INTERNAL_TOKEN:-local-dev-token}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:
   mqdata:
