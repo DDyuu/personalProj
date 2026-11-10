@@ -1,0 +1,1 @@
+GRANT SELECT ON ALL TABLES IN SCHEMA sem TO erp_agent_ro;

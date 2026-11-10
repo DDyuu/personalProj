@@ -1,0 +1,33 @@
+package com.erp.agent.audit;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.UUID;
+
+public class JdbcAgentAuditRepository implements AgentAuditRepository {
+
+    private final JdbcTemplate jdbc;
+
+    public JdbcAgentAuditRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public void insertRun(UUID runId, Long userId, String mode) {
+        jdbc.update("""
+                INSERT INTO erp.agent_run (run_id, user_id, mode)
+                VALUES (?::uuid, ?, ?)
+                """, runId.toString(), userId, mode);
+    }
+
+    @Override
+    public void insertToolCall(ToolCallRecord r) {
+        jdbc.update("""
+                INSERT INTO erp.agent_tool_call
+                  (run_id, seq, tool_name, args, result_digest, duration_ms, risk_level, ok)
+                VALUES (?::uuid, ?, ?, ?::jsonb, ?, ?, ?, ?)
+                """,
+                r.context().runId().toString(), r.seq(), r.toolName(), r.argsJson(),
+                r.digest(), r.durationMs(), r.risk().name(), r.ok());
+    }
+}
