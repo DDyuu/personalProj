@@ -1,0 +1,194 @@
+"""MCP 工具实现。
+
+READ 走 sem 语义视图，复用 guard + scope + executor；
+DRAFT 只写待确认动作，业务表由 Java 独占写入。
+每次工具调用都会创建一条 mode='mcp' 的 run 并记录一次 tool_call，不存在旁路。
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+import httpx
+
+from app.audit.client import AuditClient
+from app.config import settings
+from app.mcp.principal import Principal, current_principal
+from app.mcp.query import build_semantic_query
+from app.semantic.catalog import cached_catalog
+from app.semantic.executor import execute
+from app.semantic.guard import validate_sql
+from app.semantic.scope import apply_scope
+
+logger = logging.getLogger(__name__)
+
+TOOL_RISK = {
+    "query_semantic": "READ",
+    "get_purchase_order": "READ",
+    "get_inventory_batches": "READ",
+    "create_receipt_draft": "DRAFT",
+}
+
+MAX_FILTERS = 8
+
+# 只列 meta.column_catalog 中登记且非敏感的列：query 构建器按目录校验列名，
+# 视图里存在但未登记的列（如 line_count、in_date）无法通过校验。
+ORDER_COLUMNS = ["po_no", "supplier_name", "order_date", "expected_date", "status"]
+BATCH_COLUMNS = ["material_code", "material_name", "qty_on_hand", "age_days"]
+
+DRAFT_MESSAGE = "已生成待确认收货草稿，需人工审批后才会写入业务数据"
+
+
+@dataclass
+class Filter:
+    column: str
+    op: str = "="
+    value: Any = field(default=None)
+
+
+def _audit_client() -> AuditClient:
+    return AuditClient(settings.erp_base_url, settings.erp_internal_token)
+
+
+def _record(tool_name: str, args: dict, fn: Callable[[str], dict],
+            principal: Principal, strict: bool) -> dict:
+    run_id = str(uuid.uuid4())
+    client = _audit_client()
+    try:
+        client.start_run(run_id, principal.user_id, mode="mcp")
+    except Exception:
+        if strict:
+            raise
+        logger.warning("MCP 审计 start_run 失败，只读工具继续执行", exc_info=True)
+
+    started = time.monotonic()
+    try:
+        result = fn(run_id)
+    except Exception:
+        _safe_tool_call(client, run_id, principal, tool_name, args, started, False)
+        raise
+    _safe_tool_call(client, run_id, principal, tool_name, args, started, True)
+    return result
+
+
+def _safe_tool_call(client: AuditClient, run_id: str, principal: Principal,
+                    tool_name: str, args: dict, started: float, ok: bool) -> None:
+    try:
+        client.tool_call(run_id, principal.user_id, 1, tool_name, args,
+                         int((time.monotonic() - started) * 1000), ok, mode="mcp")
+    except Exception:
+        logger.warning("MCP 审计 tool_call 失败", exc_info=True)
+
+
+def _read(principal: Principal, view: str, filters: list[dict], columns: list[str] | None,
+          order_by: str | None, limit: int) -> dict:
+    tables, _ = cached_catalog(settings.meta_dsn)
+    sql = build_semantic_query(view, filters, columns, order_by, limit, tables, settings.max_rows)
+    guarded = validate_sql(sql)
+    # 权限列按完整目录构建：apply_scope 遇到目录里没有的视图会直接拒绝
+    scope_columns = {f"sem.{table.table_name}": table.row_scope_column for table in tables}
+    dept_ids = None if principal.data_scope == "all" else (principal.dept_ids or [])
+    scoped = apply_scope(guarded.sql, scope_columns, dept_ids)
+    result = execute(settings.ro_dsn, scoped, settings.max_rows)
+    return {"view": view, "sql": scoped, "columns": result.columns,
+            "rows": result.rows, "truncated": result.truncated}
+
+
+def _normalize(filters: list[Filter | dict] | None) -> list[dict]:
+    items: list[dict] = []
+    for item in filters or []:
+        if isinstance(item, Filter):
+            items.append({"column": item.column, "op": item.op, "value": item.value})
+        elif isinstance(item, dict):
+            items.append(dict(item))
+        else:
+            raise ValueError("过滤条件必须是 Filter 或对象")
+    if len(items) > MAX_FILTERS:
+        raise ValueError(f"过滤条件最多 {MAX_FILTERS} 个")
+    return items
+
+
+def query_semantic(view: str, filters: list[Filter | dict] | None = None,
+                   columns: list[str] | None = None, order_by: str | None = None,
+                   limit: int = 100) -> dict:
+    principal = current_principal()
+    items = _normalize(filters)
+    args = {"view": view, "filters": items, "columns": columns,
+            "orderBy": order_by, "limit": limit}
+    return _record(
+        "query_semantic", args,
+        lambda run_id: _read(principal, view, items, columns, order_by, limit),
+        principal, strict=False,
+    )
+
+
+def get_purchase_order(po_no: str) -> dict:
+    po_no = (po_no or "").strip()
+    if not po_no:
+        raise ValueError("po_no 不能为空")
+
+    principal = current_principal()
+    filters = [{"column": "po_no", "op": "=", "value": po_no}]
+    result = _record(
+        "get_purchase_order", {"po_no": po_no},
+        lambda run_id: _read(principal, "v_purchase_order", filters,
+                             ORDER_COLUMNS, None, 10),
+        principal, strict=False,
+    )
+    result["found"] = bool(result["rows"])
+    return result
+
+
+def get_inventory_batches(material_code: str) -> dict:
+    material_code = (material_code or "").strip()
+    if not material_code:
+        raise ValueError("material_code 不能为空")
+
+    principal = current_principal()
+    filters = [{"column": "material_code", "op": "=", "value": material_code}]
+    result = _record(
+        "get_inventory_batches", {"material_code": material_code},
+        lambda run_id: _read(principal, "v_inventory_batch", filters,
+                             BATCH_COLUMNS, "age_days", 200),
+        principal, strict=False,
+    )
+    result["found"] = bool(result["rows"])
+    return result
+
+
+def create_receipt_draft(po_no: str, receipt_date: str | None = None,
+                         lines: list[dict] | None = None, note: str | None = None) -> dict:
+    po_no = (po_no or "").strip()
+    if not po_no:
+        raise ValueError("po_no 不能为空")
+    if len(po_no) > 32:
+        raise ValueError("po_no 长度不能超过 32")
+
+    principal = current_principal()
+    draft_lines = list(lines or [])
+    payload = {"poNo": po_no, "receiptDate": receipt_date,
+               "lines": draft_lines, "note": note}
+    args = {"po_no": po_no, "receipt_date": receipt_date,
+            "lines": draft_lines, "note": note}
+    return _record(
+        "create_receipt_draft", args,
+        lambda run_id: _post_action(run_id, payload),
+        principal, strict=True,
+    )
+
+
+def _post_action(run_id: str, payload: dict) -> dict:
+    resp = httpx.post(
+        f"{settings.erp_base_url.rstrip('/')}/internal/agent/actions",
+        headers={"X-ERP-Internal-Token": settings.erp_internal_token},
+        json={"runId": run_id, "actionType": "create_receipt_draft", "payload": payload},
+        timeout=10,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"动作请求失败：HTTP {resp.status_code} {resp.text[:200]}")
+    return {"action_id": resp.json().get("id"), "status": "pending",
+            "message": DRAFT_MESSAGE}

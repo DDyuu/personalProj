@@ -1,0 +1,66 @@
+package com.erp.agent.audit;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 待确认动作入口。DRAFT 级工具只能在这里留下 pending 记录，不会触碰任何业务表；
+ * 真正的业务写入必须等待人工审批后由其他通道执行。
+ */
+@RestController
+@RequestMapping("/internal/agent")
+public class AgentActionController {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private final AgentAuditRepository repository;
+    private final String internalToken;
+
+    public AgentActionController(AgentAuditRepository repository,
+                                 @Value("${erp.internal-token}") String internalToken) {
+        this.repository = repository;
+        this.internalToken = internalToken;
+    }
+
+    public record ActionRequest(UUID runId, String actionType, Map<String, Object> payload) {
+    }
+
+    public record ActionResponse(long id) {
+    }
+
+    @PostMapping("/actions")
+    public ActionResponse create(@RequestHeader("X-ERP-Internal-Token") String token,
+                                 @RequestBody ActionRequest request) {
+        requireToken(token);
+        long id = repository.insertAction(request.runId(), request.actionType(), toJson(request.payload()));
+        return new ActionResponse(id);
+    }
+
+    private void requireToken(String token) {
+        if (!internalToken.equals(token)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "invalid internal token");
+        }
+    }
+
+    private String toJson(Map<String, Object> payload) {
+        if (payload == null) {
+            return "{}";
+        }
+        try {
+            return MAPPER.writeValueAsString(payload);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("动作参数无法序列化", e);
+        }
+    }
+}

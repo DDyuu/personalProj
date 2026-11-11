@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     erp_base_url: str = "http://127.0.0.1:8080"
     erp_internal_token: str = "local-dev-token"
+    principal_cache_seconds: int = 60
 
     llm_base_url: str = ""
     llm_api_key: str = ""

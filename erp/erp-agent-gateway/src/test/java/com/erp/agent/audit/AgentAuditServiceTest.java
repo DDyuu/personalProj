@@ -24,6 +24,16 @@ class AgentAuditServiceTest {
         public void insertToolCall(ToolCallRecord record) {
             records.add(record);
         }
+
+        @Override
+        public long insertAction(UUID runId, String actionType, String payloadJson) {
+            return 0L;
+        }
+
+        @Override
+        public List<Map<String, Object>> findRuns(Long userId, int limit) {
+            return List.of();
+        }
     }
 
     @Test

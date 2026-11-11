@@ -2,14 +2,17 @@ package com.erp.agent.audit;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -63,6 +66,14 @@ public class AgentAuditController {
                 request.args(),
                 request.durationMs(),
                 request.ok());
+    }
+
+    @GetMapping("/runs")
+    public List<Map<String, Object>> runs(@RequestHeader("X-ERP-Internal-Token") String token,
+                                          @RequestParam("userId") Long userId,
+                                          @RequestParam(value = "limit", defaultValue = "20") int limit) {
+        requireToken(token);
+        return auditService.findRuns(userId, Math.min(limit, 100));
     }
 
     private void requireToken(String token) {

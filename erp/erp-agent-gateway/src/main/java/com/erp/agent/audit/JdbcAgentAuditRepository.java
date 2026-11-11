@@ -2,6 +2,8 @@ package com.erp.agent.audit;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class JdbcAgentAuditRepository implements AgentAuditRepository {
@@ -29,5 +31,26 @@ public class JdbcAgentAuditRepository implements AgentAuditRepository {
                 """,
                 r.context().runId().toString(), r.seq(), r.toolName(), r.argsJson(),
                 r.digest(), r.durationMs(), r.risk().name(), r.ok());
+    }
+
+    @Override
+    public long insertAction(UUID runId, String actionType, String payloadJson) {
+        Long id = jdbc.queryForObject("""
+                INSERT INTO erp.agent_action (run_id, action_type, payload, status)
+                VALUES (?::uuid, ?, ?::jsonb, 'pending')
+                RETURNING id
+                """, Long.class, runId.toString(), actionType, payloadJson);
+        return id == null ? 0L : id;
+    }
+
+    @Override
+    public List<Map<String, Object>> findRuns(Long userId, int limit) {
+        return jdbc.queryForList("""
+                SELECT run_id, user_id, mode, intent, status, started_at, ended_at
+                FROM erp.agent_run
+                WHERE user_id = ?
+                ORDER BY started_at DESC
+                LIMIT ?
+                """, userId, limit);
     }
 }

@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -47,6 +48,10 @@ public class AgentAuditService {
         String argsJson = toJson(args);
         repository.insertToolCall(new ToolCallRecord(
                 context, seq, toolName, argsJson, digest(argsJson), risk, durationMs, ok));
+    }
+
+    public List<Map<String, Object>> findRuns(Long userId, int limit) {
+        return repository.findRuns(userId, limit);
     }
 
     public RiskLevel resolveRisk(String toolName) {

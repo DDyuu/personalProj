@@ -84,3 +84,14 @@ def build_schema_text(tables: list[TableMeta]) -> str:
             )
         lines.append("")
     return "\n".join(lines).strip()
+
+
+_cached_catalog: tuple[list[TableMeta], list[MetricMeta]] | None = None
+
+
+def cached_catalog(dsn: str) -> tuple[list[TableMeta], list[MetricMeta]]:
+    """进程内缓存元数据目录。MCP 与 /chat 共用，避免每次请求都打 meta schema。"""
+    global _cached_catalog
+    if _cached_catalog is None:
+        _cached_catalog = load_catalog(dsn)
+    return _cached_catalog

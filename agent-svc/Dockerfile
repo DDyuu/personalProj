@@ -8,7 +8,7 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 RUN pip install --no-cache-dir fastapi "uvicorn[standard]" pydantic-settings \
-    "psycopg[binary]" sqlglot httpx
+    "psycopg[binary]" sqlglot httpx "mcp>=1.9,<2"
 
 COPY app ./app
 
