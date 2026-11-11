@@ -12,6 +12,9 @@ router = APIRouter()
 
 class ChatRequest(BaseModel):
     question: str
+    user_id: int = 0
+    dept_ids: list[int] | None = None
+    data_scope: str = "dept"
 
 
 class ChatResponse(BaseModel):
@@ -49,18 +52,20 @@ def _metric_notes(question: str, metrics) -> list[str]:
 @router.post("/chat", response_model=ChatResponse)
 def chat(
     request: ChatRequest,
-    x_user_id: int = Header(default=0),
-    x_dept_ids: str = Header(default=""),
-    x_data_scope: str = Header(default="dept"),
+    x_erp_internal_token: str = Header(default=""),
 ) -> ChatResponse:
-    if x_user_id <= 0:
-        raise HTTPException(status_code=401, detail="缺少 X-User-Id")
+    """只接受 Java BFF 的转发请求。
 
-    dept_ids: list[int] | None
-    if x_data_scope == "all":
-        dept_ids = None
-    else:
-        dept_ids = [int(v) for v in x_dept_ids.split(",") if v.strip()]
+    客户端不直接访问本服务：principal 由 Java 解析后填入请求体，
+    外部调用方拿不到内部令牌，也就无法伪造 data_scope。
+    """
+    if x_erp_internal_token != settings.erp_internal_token:
+        raise HTTPException(status_code=403, detail="forbidden")
+
+    if request.user_id <= 0:
+        raise HTTPException(status_code=400, detail="缺少 user_id")
+
+    dept_ids = None if request.data_scope == "all" else (request.dept_ids or [])
 
     tables, metrics = _catalog()
     llm = build_llm(
@@ -70,7 +75,9 @@ def chat(
 
     outcome = run_nl2sql(
         question=request.question,
-        principal=Principal(user_id=x_user_id, data_scope=x_data_scope, dept_ids=dept_ids),
+        principal=Principal(user_id=request.user_id,
+                            data_scope=request.data_scope,
+                            dept_ids=dept_ids),
         tables=tables,
         metrics=metrics,
         llm=llm,

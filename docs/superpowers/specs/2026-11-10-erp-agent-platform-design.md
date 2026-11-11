@@ -61,7 +61,7 @@ Java 侧只拆 5 个 Maven 模块。
 
 ```
 erp/
-  erp-admin              启动壳 + RuoYi system（用户/角色/部门/字典/日志，直接复用）
+  erp-admin              启动壳 + RBAC（沿用 RuoYi 数据模型，认证鉴权自研，见 ADR-004）
   erp-base               主数据：物料、供应商、客户、仓库
   erp-trade              采购订单、收货单
   erp-stock              批次库存、库存流水、每日快照
@@ -222,7 +222,7 @@ sem.v_material_slow_moving  呆滞物料（连续 90 天零出库）
 
 | 维度 | 实现位置 | 机制 |
 |---|---|---|
-| 功能权限 | Java | RuoYi RBAC，菜单/按钮 |
+| 功能权限 | Java | 沿用 RuoYi 的 RBAC 数据模型（`sys_user` / `sys_role` / `sys_user_role`），认证用 Spring Security + JWT 自研 |
 | 行级数据权限 | Python 查询网关 | 从 `sys_role_dept` 取可见部门，改写 SQL 注入 `dept_id IN (...)` |
 | 列级权限 | Python schema 裁剪 | 依据 `meta.column_catalog.is_sensitive` 与角色白名单，敏感列不进入生成的 schema |
 

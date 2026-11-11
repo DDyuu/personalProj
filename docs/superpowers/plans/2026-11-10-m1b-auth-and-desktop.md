@@ -245,7 +245,14 @@ docker exec erp-postgres psql -U erp_admin -d erp -c "SELECT user_name, password
       <artifactId>spring-security-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
 ```
+
+`spring-boot-starter-test` 是必需的：`erp-admin` 原先没有任何测试依赖，缺少它测试无法编译。
 
 - [ ] **Step 2: 写失败测试**
 
@@ -404,11 +411,13 @@ public class UserMapper {
         return jdbc.queryForList(
                 "SELECT DISTINCT rd.dept_id FROM erp.sys_role_dept rd "
                         + "JOIN erp.sys_user_role ur ON ur.role_id = rd.role_id "
-                        + "WHERE ur.user_id = ?",
+                        + "WHERE ur.user_id = ? ORDER BY rd.dept_id",
                 Long.class, userId);
     }
 }
 ```
+
+`findRoleDeptIds` 必须带 `ORDER BY rd.dept_id`：`SELECT DISTINCT` 在 PostgreSQL 下不保证返回顺序，实测曾返回 `[2,1]`，会让「部门范围」这种有序语义变得不稳定，也让断言与日志难以比对。
 
 `DataScopeResolver.java`：
 
@@ -549,7 +558,7 @@ public class SecurityConfig {
                         new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/actuator/health",
-                                "/internal/agent/**").permitAll()
+                                "/error", "/internal/agent/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
@@ -706,6 +715,7 @@ package com.erp.admin.agent;
 import com.erp.agent.audit.AgentAuditService;
 import com.erp.admin.security.DataScopeResolver;
 import com.erp.admin.security.JwtAuthFilter;
+import com.erp.admin.security.JwtService;
 import com.erp.admin.security.LoginUser;
 import com.erp.admin.security.SecurityConfig;
 import com.erp.admin.security.UserMapper;
@@ -729,7 +739,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = AgentChatController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, JwtAuthFilter.class})
 @TestPropertySource(properties = {
         "erp.internal-token=test-token",
         "erp.agent-svc.base-url=http://localhost:9999"
@@ -740,7 +750,7 @@ class AgentChatControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private JwtAuthFilter jwtAuthFilter;
+    private JwtService jwtService;
 
     @MockBean
     private AgentChatClient agentChatClient;
@@ -787,11 +797,17 @@ class AgentChatControllerTest {
 package com.erp.admin.agent;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.util.Map;
 
+/**
+ * 必须显式指定 SimpleClientHttpRequestFactory。
+ * JDK HttpClient 默认会发 Upgrade: h2c 与 chunked 请求体，uvicorn 会直接丢弃该请求
+ * （日志报 Unsupported upgrade request），FastAPI 收到空 body 后返回 422。
+ */
 @Component
 public class AgentChatClient {
 
@@ -800,7 +816,10 @@ public class AgentChatClient {
 
     public AgentChatClient(@Value("${erp.agent-svc.base-url}") String baseUrl,
                            @Value("${erp.internal-token}") String internalToken) {
-        this.client = RestClient.builder().baseUrl(baseUrl).build();
+        this.client = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(new SimpleClientHttpRequestFactory())
+                .build();
         this.internalToken = internalToken;
     }
 

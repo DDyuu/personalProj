@@ -62,7 +62,7 @@ services:
       AGENT_RO_PASSWORD: ${AGENT_RO_PASSWORD}
       META_RO_USER: ${META_RO_USER}
       META_RO_PASSWORD: ${META_RO_PASSWORD}
-      ERP_BASE_URL: ${ERP_BASE_URL:-}
+      ERP_BASE_URL: http://erp-admin:8080
       ERP_INTERNAL_TOKEN: ${ERP_INTERNAL_TOKEN:-local-dev-token}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
@@ -71,6 +71,33 @@ services:
       - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  erp-admin:
+    build:
+      context: ..
+      dockerfile: deploy/erp-admin.Dockerfile
+    container_name: erp-admin
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      MQ_HOST: rabbitmq
+      MQ_PORT: 5672
+      MQ_USER: ${RABBITMQ_DEFAULT_USER}
+      MQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      ERP_INTERNAL_TOKEN: ${ERP_INTERNAL_TOKEN:-local-dev-token}
+      ERP_JWT_SECRET: ${ERP_JWT_SECRET:-local-dev-secret-key-at-least-32-bytes-long}
+      AGENT_SVC_URL: http://agent-svc:8000
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 
