@@ -24,7 +24,8 @@ from app.events.envelope import EventEnvelope, EnvelopeError, parse_envelope
 
 log = logging.getLogger(__name__)
 
-BINDING_KEYS = ("erp.po.approved", "erp.grn.posted", "erp.stock.snapshot")
+BINDING_KEYS = ("erp.po.approved", "erp.grn.posted", "erp.invoice.received",
+                "erp.stock.snapshot")
 
 
 class PermanentEventError(Exception):

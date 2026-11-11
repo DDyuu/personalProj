@@ -5,5 +5,6 @@ export default defineConfig({
   plugins: [vue()],
   base: './',
   build: { outDir: 'dist', emptyOutDir: true },
-  server: { port: 5173, host: '127.0.0.1' }
+  // dev 端口 5174：5173 已被容器化 desktop-web（nginx）占用，strictPort 防止 vite 悄悄换端口
+  server: { port: 5174, host: '127.0.0.1', strictPort: true }
 });

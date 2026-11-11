@@ -10,7 +10,7 @@ import httpx
 
 from app.config import settings
 from app.mcp.principal import current_principal
-from app.mcp.tools import TOOL_RISK
+from app.mcp.tools import TOOL_RISK, get_ap_invoice
 from app.semantic.catalog import cached_catalog
 
 RESOURCE_URIS = [
@@ -18,6 +18,7 @@ RESOURCE_URIS = [
     "erp://catalog/metrics",
     "erp://report/attribution/{report_id}",
     "erp://draft/receipt/{action_id}",
+    "erp://ap/invoice/{invoice_no}",
     "erp://audit/runs",
     "erp://contract/tools",
 ]
@@ -82,6 +83,15 @@ def receipt_draft(action_id: str) -> dict:
         return {"action_id": action_id, "available": False,
                 "reason": f"draft lookup failed: HTTP {resp.status_code}"}
     return {"action_id": action_id, "available": True, **resp.json()}
+
+
+def ap_invoice(invoice_no: str) -> dict:
+    """发票上下文复用 get_ap_invoice，权限与审计与工具调用保持一致。"""
+    try:
+        payload = get_ap_invoice(invoice_no)
+    except Exception as exc:
+        return {"invoice_no": invoice_no, "available": False, "reason": str(exc)}
+    return {"invoice_no": invoice_no, "available": bool(payload["rows"]), **payload}
 
 
 def audit_runs(limit: int = 20) -> list[dict]:

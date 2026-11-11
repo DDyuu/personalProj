@@ -25,6 +25,11 @@
     </dependency>
     <dependency>
       <groupId>com.erp</groupId>
+      <artifactId>erp-ap</artifactId>
+      <version>1.0.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.erp</groupId>
       <artifactId>erp-agent-gateway</artifactId>
       <version>1.0.0</version>
     </dependency>

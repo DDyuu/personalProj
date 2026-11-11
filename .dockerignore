@@ -1,0 +1,10 @@
+# 构建上下文瘦身：desktop-web 与 erp-admin 镜像的 context 都是仓库根
+.git
+.trae
+.screenshots
+docs
+**/node_modules
+**/dist
+**/target
+**/__pycache__
+**/.venv

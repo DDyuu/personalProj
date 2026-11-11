@@ -28,6 +28,9 @@ log = logging.getLogger(__name__)
 
 SKILL_PATH = Path(__file__).resolve().parents[2] / "skills" / "stock_attribution" / "SKILL.md"
 
+FINANCE_ROLE = "finance"
+INVOICE_RULE_CODES = frozenset({"invoice_exception", "invoice_variance"})
+
 
 def load_skill_md() -> str:
     try:
@@ -94,6 +97,12 @@ class AttributionService:
         state = self._graph.invoke({"envelope": envelope, "rule_hit": hit})
         report = state.get("report") or {}
         report.setdefault("visible_to_roles", hit.visible_to_roles)
+        if hit.rule_code in INVOICE_RULE_CODES:
+            # 发票结论必须对财务可见，模型自带的角色列表可能漏掉 finance。
+            roles = list(report.get("visible_to_roles") or [])
+            if FINANCE_ROLE not in roles:
+                roles.append(FINANCE_ROLE)
+            report["visible_to_roles"] = roles
         self._post_report(run_id, envelope, hit, report)
         # 审计是尽力而为：抛异常会让事件重投，而重投已被 already_reported 跳过，
         # 报告已落库却再也补不上审计记录。

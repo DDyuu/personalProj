@@ -14,6 +14,7 @@
     <module>erp-base</module>
     <module>erp-trade</module>
     <module>erp-stock</module>
+    <module>erp-ap</module>
     <module>erp-agent-gateway</module>
     <module>erp-admin</module>
   </modules>

@@ -1,0 +1,28 @@
+# Checklist
+
+- [x] `deploy/initdb/19_ap.sql` 可在新库与已有库重复执行，创建 4 张应付表与 4 个索引
+- [x] `erp.ap_invoice` 有 `UNIQUE(supplier_id, invoice_no)` 与状态约束；`ap_match` 每发票行唯一
+- [x] `sem.v_ap_invoice`、`sem.v_ap_invoice_match`、`sem.v_ap_accrual` 均可被 `erp_agent_ro` 查询且含 `dept_id`
+- [x] `meta.table_catalog` / `meta.column_catalog` 已登记 3 个视图，重复执行不报错
+- [x] `GRANT SELECT ON erp.st_movement TO erp_agent_ro` 生效，M5 追踪查询不再依赖超级用户
+- [x] `erp/pom.xml` 与 `erp/erp-admin/pom.xml` 完成模块/依赖注册，`mvn -q test` 能编译 `erp-ap`
+- [x] 匹配阈值固定为单价 5%/10%，数量以 `po_line.received_qty` 与累计已开票为口径
+- [x] 正常发票登记后 `ap_invoice.status=MATCHED`，行状态均为 `MATCHED`
+- [x] 单价偏差 >5% 时发票 `status=VARIANCE`，记录 `price_diff_pct` 与 `amount_diff`
+- [x] 超开/未收货/无 PO 行时发票 `status=EXCEPTION`，放行必须提供理由
+- [x] 重复发票号返回 409，供应商与 PO 不一致返回 422，且均不落库
+- [x] 放行写入 `approved_by/approved_at/match_note`；重复放行返回 409
+- [x] 暂估生成为 `OPEN`，重复生成幂等；发票匹配成功后同 PO 行暂估转 `SETTLED` 并回写 `invoice_id`
+- [x] 发票登记提交后发布 `erp.invoice.received`，payload 字段与 spec 一致；事务回滚不发布
+- [x] MCP `get_ap_invoice`、`list_ap_accruals` 风险级别为 `READ`，遵循当前用户 `data_scope`
+- [x] `erp://ap/invoice/{invoice_no}` 资源可读取
+- [x] 归因对 `VARIANCE`（金额差 ≥500）与 `EXCEPTION` 生成财务视角结论（可选任务完成时）
+- [x] 桌面端出现第 4 个页签「应付匹配」，可登记、查看匹配、放行、生成暂估
+- [x] `cd desktop && npm run build:renderer` 通过
+- [x] `deploy/demo_m6.py` 可跑通并打印匹配结果与暂估合计
+- [x] `cd erp && mvn -q test` 全绿
+- [x] `cd agent-svc && python -m pytest -q` 全绿
+- [x] `python -m eval.run_attribution_eval` 仍 10/10
+- [x] `python -m eval.run_entry_eval` 仍 8/8
+- [x] `python -m eval.run_track_eval` 仍 6/6
+- [x] 全程未执行任何 git 命令，改动只落盘

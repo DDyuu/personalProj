@@ -8,6 +8,7 @@ DRAFT 只写待确认动作，业务表由 Java 独占写入。
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -30,6 +31,8 @@ TOOL_RISK = {
     "query_semantic": "READ",
     "get_purchase_order": "READ",
     "get_inventory_batches": "READ",
+    "get_ap_invoice": "READ",
+    "list_ap_accruals": "READ",
     "create_receipt_draft": "DRAFT",
     "extract_receipt_document": "DRAFT",
     "track_business": "TRACE",
@@ -41,6 +44,13 @@ MAX_FILTERS = 8
 # 视图里存在但未登记的列（如 line_count、in_date）无法通过校验。
 ORDER_COLUMNS = ["po_no", "supplier_name", "order_date", "expected_date", "status"]
 BATCH_COLUMNS = ["material_code", "material_name", "qty_on_hand", "age_days"]
+# v_ap_invoice 只登记了 status_cn（状态中文名），status 码与 amount_total（敏感）不可用。
+AP_INVOICE_COLUMNS = ["invoice_no", "supplier_name", "po_no", "invoice_date", "status_cn"]
+# v_ap_accrual 的 amount 为敏感列，不能进入 SELECT。
+AP_ACCRUAL_COLUMNS = ["period", "po_no", "supplier_name", "material_code",
+                      "material_name", "qty", "unit_price", "status"]
+
+PERIOD_PATTERN = re.compile(r"\d{4}-\d{2}")
 
 DRAFT_MESSAGE = "已生成待确认收货草稿，需人工审批后才会写入业务数据"
 
@@ -156,6 +166,44 @@ def get_inventory_batches(material_code: str) -> dict:
         "get_inventory_batches", {"material_code": material_code},
         lambda run_id: _read(principal, "v_inventory_batch", filters,
                              BATCH_COLUMNS, "age_days", 200),
+        principal, strict=False,
+    )
+    result["found"] = bool(result["rows"])
+    return result
+
+
+def get_ap_invoice(invoice_no: str) -> dict:
+    invoice_no = (invoice_no or "").strip()
+    if not invoice_no:
+        raise ValueError("invoice_no 不能为空")
+
+    principal = current_principal()
+    filters = [{"column": "invoice_no", "op": "=", "value": invoice_no}]
+    result = _record(
+        "get_ap_invoice", {"invoice_no": invoice_no},
+        lambda run_id: _read(principal, "v_ap_invoice", filters,
+                             AP_INVOICE_COLUMNS, None, 10),
+        principal, strict=False,
+    )
+    result["found"] = bool(result["rows"])
+    return result
+
+
+def list_ap_accruals(period: str, status: str | None = None) -> dict:
+    period = (period or "").strip()
+    if not PERIOD_PATTERN.fullmatch(period):
+        raise ValueError("period 格式必须为 YYYY-MM，例如 2026-11")
+
+    status = (status or "").strip() or None
+    filters = [{"column": "period", "op": "=", "value": period}]
+    if status:
+        filters.append({"column": "status", "op": "=", "value": status})
+
+    principal = current_principal()
+    result = _record(
+        "list_ap_accruals", {"period": period, "status": status},
+        lambda run_id: _read(principal, "v_ap_accrual", filters,
+                             AP_ACCRUAL_COLUMNS, "period", 200),
         principal, strict=False,
     )
     result["found"] = bool(result["rows"])

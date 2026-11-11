@@ -1,4 +1,6 @@
-let backendUrl = 'http://127.0.0.1:8080';
+// Electron 主进程通过 preload 注入 erpBridge；纯浏览器（容器化 nginx）场景没有 erpBridge，
+// 此时用相对路径 /api，由 nginx 反代到后端，天然同源无 CORS。
+let backendUrl = window.erpBridge ? 'http://127.0.0.1:8080' : '';
 
 export async function initBackend() {
   if (window.erpBridge?.getBackendUrl) {
@@ -94,6 +96,39 @@ export async function rejectEntryAction(token, id, reason) {
 
 export async function postGrn(token, grnId) {
   return requestJson(`/api/grn/${grnId}/post`, { method: 'POST', token });
+}
+
+export async function listApInvoices(token, status) {
+  const statusQuery = status ? `&status=${encodeURIComponent(status)}` : '';
+  return requestJson(`/api/ap/invoices?limit=50${statusQuery}`, { token });
+}
+
+export async function getApInvoice(token, id) {
+  return requestJson(`/api/ap/invoices/${id}`, { token });
+}
+
+export async function registerApInvoice(token, payload) {
+  return requestJson('/api/ap/invoices', { method: 'POST', token, body: payload });
+}
+
+export async function approveApInvoice(token, id, reason) {
+  return requestJson(`/api/ap/invoices/${id}/approve`, {
+    method: 'POST', token, body: { reason }
+  });
+}
+
+export async function listApAccruals(token, period, status) {
+  const params = new URLSearchParams();
+  if (period) params.set('period', period);
+  if (status) params.set('status', status);
+  const query = params.toString();
+  return requestJson(`/api/ap/accruals${query ? `?${query}` : ''}`, { token });
+}
+
+export async function generateApAccruals(token, period) {
+  return requestJson('/api/ap/accruals/generate', {
+    method: 'POST', token, body: { period }
+  });
 }
 
 export async function trackIntent(token, intent, targetRef) {

@@ -10,6 +10,8 @@
                    @click="tab = 'entry'">单据录入</el-button>
         <el-button size="small" :type="tab === 'track' ? 'primary' : ''"
                    @click="tab = 'track'">业务追踪</el-button>
+        <el-button size="small" :type="tab === 'ap' ? 'primary' : ''"
+                   @click="tab = 'ap'">应付匹配</el-button>
       </div>
       <el-button size="small" @click="onLogout">退出</el-button>
     </header>
@@ -17,6 +19,7 @@
       <ChatView v-show="tab === 'chat'" :session="session" />
       <EntryView v-if="tab === 'entry'" :session="session" />
       <TrackView v-if="tab === 'track'" :session="session" />
+      <ApView v-if="tab === 'ap'" :session="session" />
     </div>
   </div>
 </template>
@@ -27,6 +30,7 @@ import LoginView from './views/LoginView.vue';
 import ChatView from './views/ChatView.vue';
 import EntryView from './views/EntryView.vue';
 import TrackView from './views/TrackView.vue';
+import ApView from './views/ApView.vue';
 import { initBackend } from './api';
 
 const session = ref(null);

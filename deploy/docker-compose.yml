@@ -109,6 +109,17 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  desktop-web:
+    build:
+      context: ..
+      dockerfile: deploy/desktop-web.Dockerfile
+    container_name: erp-desktop-web
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      - erp-admin
+    restart: unless-stopped
+
 volumes:
   pgdata:
   mqdata:

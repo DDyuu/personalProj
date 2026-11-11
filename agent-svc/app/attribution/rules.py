@@ -28,6 +28,9 @@ SLOW_MOVING_CRITICAL_DAYS = 180
 R5_DROP_RATIO = 0.4          # 当月低于上月的 40%，即环比降幅超 60%
 R5_MIN_STOCK_AMOUNT = 5000.0
 RULE_TOP_N = 10
+INVOICE_VARIANCE_MIN_DIFF = 500.0
+INVOICE_EXCEPTION_SEVERITY = "critical"   # 既有 severity 最高档，对应财务口径 HIGH 及以上
+INVOICE_VARIANCE_SEVERITY = "warn"        # 既有 severity 中间档，对应财务口径 MEDIUM
 
 
 @dataclass
@@ -129,6 +132,50 @@ def rule_price_and_qty(envelope: EventEnvelope,
     return hits
 
 
+def _as_amount(value) -> float:
+    """金额字段缺失/None/非数字一律按 0，避免单行脏数据拖垮整个事件。"""
+    try:
+        return float(value) if value is not None else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+# ---- 发票价差 / 三单匹配异常：erp.invoice.received 事件（payload 即可判定，不查库） ----
+def rule_invoice(envelope: EventEnvelope) -> list[RuleHit]:
+    payload = envelope.payload or {}
+    match_status = str(payload.get("matchStatus") or "").upper()
+    if match_status not in ("EXCEPTION", "VARIANCE"):
+        return []
+    invoice_no = str(payload.get("invoiceNo") or envelope.aggregate_id)
+    po_no = payload.get("poNo")
+    lines = [line for line in (payload.get("lines") or [])
+             if isinstance(line, dict)]
+    amount_diff = sum(_as_amount(line.get("amountDiff")) for line in lines)
+    po_part = f"（采购单 {po_no}）" if po_no else ""
+    context = {
+        "invoiceNo": invoice_no,
+        "poNo": po_no,
+        "matchStatus": match_status,
+        "amountDiff": round(amount_diff, 2),
+        "lineCount": len(lines),
+    }
+    if match_status == "EXCEPTION":
+        return [RuleHit(
+            "invoice_exception", INVOICE_EXCEPTION_SEVERITY, invoice_no,
+            f"发票 {invoice_no}{po_part}三单匹配异常（EXCEPTION），"
+            f"金额差合计 {amount_diff:g}，建议核对开票数量与单价、"
+            f"与收货记录及采购订单是否一致，并与供应商确认差异原因",
+            context, ["finance"])]
+    if abs(amount_diff) < INVOICE_VARIANCE_MIN_DIFF:
+        return []
+    return [RuleHit(
+        "invoice_variance", INVOICE_VARIANCE_SEVERITY, invoice_no,
+        f"发票 {invoice_no}{po_part}存在单价差异（VARIANCE），"
+        f"金额差合计 {amount_diff:g}，超过 {INVOICE_VARIANCE_MIN_DIFF:g} 元关注线，"
+        f"建议逐行核对发票单价与采购单单价，并与供应商确认价差原因",
+        context, ["finance"])]
+
+
 # ---- R4 呆滞 / R5 周转骤降：每日快照事件全量巡检 ----
 def rule_slow_moving_and_turnover(envelope: EventEnvelope,
                                   conn: psycopg.Connection) -> list[RuleHit]:
@@ -189,6 +236,8 @@ class RuleEngine:
     def evaluate(self, envelope: EventEnvelope) -> list[RuleHit]:
         if envelope.event_type == "erp.grn.posted":
             return rule_price_and_qty(envelope)
+        if envelope.event_type == "erp.invoice.received":
+            return rule_invoice(envelope)
         handlers = {
             "erp.po.approved": rule_delivery_risk,
             "erp.stock.snapshot": rule_slow_moving_and_turnover,

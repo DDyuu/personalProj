@@ -63,6 +63,27 @@ def get_inventory_batches(material_code: str) -> dict:
 
 
 @mcp.tool()
+def get_ap_invoice(invoice_no: str) -> dict:
+    """按发票号查询应付发票及匹配状态（只读）。
+
+    Args:
+        invoice_no: 发票号。
+    """
+    return tool_impl.get_ap_invoice(invoice_no)
+
+
+@mcp.tool()
+def list_ap_accruals(period: str, status: str | None = None) -> dict:
+    """按期间查询应付暂估（只读）。
+
+    Args:
+        period: 会计期间，格式 YYYY-MM。
+        status: 暂估状态，例如 OPEN、SETTLED；为空时返回该期间全部暂估。
+    """
+    return tool_impl.list_ap_accruals(period, status)
+
+
+@mcp.tool()
 def create_receipt_draft(po_no: str, receipt_date: str | None = None,
                          lines: list[dict] | None = None, note: str | None = None) -> dict:
     """生成收货草稿（DRAFT）。只创建待确认动作，业务数据由 ERP 审批后写入。
@@ -122,6 +143,12 @@ def attribution_report(report_id: str) -> dict:
 def receipt_draft(action_id: str) -> dict:
     """待确认收货草稿；approved 后包含 result.grnId / grnNo。"""
     return resource_impl.receipt_draft(action_id)
+
+
+@mcp.resource("erp://ap/invoice/{invoice_no}")
+def ap_invoice(invoice_no: str) -> dict:
+    """应付发票上下文；发票不存在时 available 为 false。"""
+    return resource_impl.ap_invoice(invoice_no)
 
 
 @mcp.resource("erp://audit/runs")

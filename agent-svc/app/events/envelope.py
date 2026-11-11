@@ -17,7 +17,8 @@ class EnvelopeError(ValueError):
     pass
 
 
-SUPPORTED_EVENTS = {"erp.po.approved", "erp.grn.posted", "erp.stock.snapshot"}
+SUPPORTED_EVENTS = {"erp.po.approved", "erp.grn.posted", "erp.invoice.received",
+                    "erp.stock.snapshot"}
 
 
 @dataclass

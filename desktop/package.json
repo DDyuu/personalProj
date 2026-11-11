@@ -5,24 +5,31 @@
   "main": "electron/main.js",
   "scripts": {
     "dev:renderer": "vite",
+    "dev:electron": "concurrently -k -n renderer,electron -c blue,green \"npm run dev:renderer\" \"node electron/dev-wait.js\"",
     "build:renderer": "vite build",
     "start": "npm run build:renderer && electron .",
     "pack": "npm run build:renderer && electron-builder --win portable"
   },
   "dependencies": {
-    "vue": "^3.5.0",
-    "element-plus": "^2.8.0"
+    "element-plus": "^2.8.0",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.1.0",
-    "vite": "^5.4.0",
+    "concurrently": "^10.0.7",
     "electron": "^32.0.0",
-    "electron-builder": "^25.0.0"
+    "electron-builder": "^25.0.0",
+    "vite": "^5.4.0"
   },
   "build": {
     "appId": "com.erp.desktop",
     "productName": "ERP Agent",
-    "files": ["electron/**", "dist/**"],
-    "win": { "target": "portable" }
+    "files": [
+      "electron/**",
+      "dist/**"
+    ],
+    "win": {
+      "target": "portable"
+    }
   }
 }
