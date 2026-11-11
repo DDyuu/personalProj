@@ -47,3 +47,5 @@ erp:
     ttl-seconds: 28800
   agent-svc:
     base-url: ${AGENT_SVC_URL:http://127.0.0.1:8000}
+  snapshot-job:
+    enabled: ${SNAPSHOT_JOB_ENABLED:true}

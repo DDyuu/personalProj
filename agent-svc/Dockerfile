@@ -7,10 +7,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY pyproject.toml ./
-RUN pip install --no-cache-dir fastapi "uvicorn[standard]" pydantic-settings \
-    "psycopg[binary]" sqlglot httpx "mcp>=1.9,<2"
-
 COPY app ./app
+# 按 pyproject 安装全部运行依赖（aio-pika / langgraph / numpy 等），
+# 只装部分依赖会导致消费者与归因子图在容器内 import 失败。
+RUN pip install --no-cache-dir . \
+    && python -c "import aio_pika, langgraph"
 
 RUN useradd --create-home --shell /usr/sbin/nologin agent
 USER agent

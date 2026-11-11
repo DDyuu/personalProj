@@ -38,12 +38,42 @@ def test_catalog_metrics_keeps_definition(stub) -> None:
     assert payload["metrics"][0]["definition_note"] == "amount 求和，不含税"
 
 
-def test_attribution_is_placeholder(stub) -> None:
-    payload = resources.attribution_report("rep-1")
+def test_attribution_report_reads_java_internal_api(stub, monkeypatch) -> None:
+    seen = {}
+
+    class _Resp:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"id": 7, "ruleCode": "R2_PRICE", "finding": "价格异常"}
+
+    def fake_get(url, headers=None, timeout=None):
+        seen["url"] = url
+        seen["token"] = (headers or {}).get("X-ERP-Internal-Token")
+        return _Resp()
+
+    monkeypatch.setattr(resources.httpx, "get", fake_get)
+
+    payload = resources.attribution_report("7")
+
+    assert payload["available"] is True
+    assert payload["report_id"] == "7"
+    assert payload["ruleCode"] == "R2_PRICE"
+    assert seen["url"].endswith("/internal/agent/reports/7")
+    assert seen["token"] == resources.settings.erp_internal_token
+
+
+def test_attribution_report_degrades_on_http_error(stub, monkeypatch) -> None:
+    class _Resp:
+        status_code = 404
+
+    monkeypatch.setattr(resources.httpx, "get", lambda *a, **k: _Resp())
+
+    payload = resources.attribution_report("99")
 
     assert payload["available"] is False
-    assert payload["report_id"] == "rep-1"
-    assert "M3" in payload["reason"]
+    assert "404" in payload["reason"]
 
 
 def test_contract_matches_tool_risk(stub) -> None:

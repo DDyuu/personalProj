@@ -107,18 +107,21 @@ def contract_tools() -> dict:
 
 
 class _MountRootPath:
-    """把裸挂载根路径 /mcp 归一化为子应用根路径。
+    """把裸挂载根路径归一化为子应用根路径。
 
     Starlette 的 Mount 只匹配 /mcp/...，裸 /mcp 会被顶层 307 重定向，
     认证会落到重定向之后；这里让 /mcp 直接进入 MCP 子应用。
+    kb MCP 挂在 /kb/mcp 上，复用同一处理。
     """
 
-    def __init__(self, app) -> None:
+    def __init__(self, app, mount_path: str = "/mcp") -> None:
         self.app = app
+        self._mount_path = mount_path
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] == "http" and scope.get("path") == "/mcp":
-            scope = dict(scope, path="/mcp/", root_path="/mcp")
+        if scope["type"] == "http" and scope.get("path") == self._mount_path:
+            scope = dict(scope, path=f"{self._mount_path}/",
+                         root_path=self._mount_path)
         await self.app(scope, receive, send)
 
 

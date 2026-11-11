@@ -62,6 +62,12 @@ services:
       AGENT_RO_PASSWORD: ${AGENT_RO_PASSWORD}
       META_RO_USER: ${META_RO_USER}
       META_RO_PASSWORD: ${META_RO_PASSWORD}
+      KB_RW_USER: ${KB_RW_USER}
+      KB_RW_PASSWORD: ${KB_RW_PASSWORD}
+      MQ_HOST: rabbitmq
+      MQ_PORT: 5672
+      MQ_USER: ${RABBITMQ_DEFAULT_USER}
+      MQ_PASSWORD: ${RABBITMQ_PASSWORD}
       ERP_BASE_URL: http://erp-admin:8080
       ERP_INTERNAL_TOKEN: ${ERP_INTERNAL_TOKEN:-local-dev-token}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
@@ -71,6 +77,8 @@ services:
       - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 

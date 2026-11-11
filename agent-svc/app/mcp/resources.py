@@ -58,11 +58,16 @@ def catalog_metrics() -> dict:
 
 
 def attribution_report(report_id: str) -> dict:
-    return {
-        "report_id": report_id,
-        "available": False,
-        "reason": "异常归因报告由 M3 产出，当前版本尚未提供",
-    }
+    """归因报告经 Java 内部接口读取；报告写通道只有 Java，资源只是只读门面。"""
+    url = (f"{settings.erp_base_url.rstrip('/')}"
+           f"/internal/agent/reports/{report_id}")
+    resp = httpx.get(url,
+                     headers={"X-ERP-Internal-Token": settings.erp_internal_token},
+                     timeout=5)
+    if resp.status_code != 200:
+        return {"report_id": report_id, "available": False,
+                "reason": f"report lookup failed: HTTP {resp.status_code}"}
+    return {"report_id": report_id, "available": True, **resp.json()}
 
 
 def audit_runs(limit: int = 20) -> list[dict]:
