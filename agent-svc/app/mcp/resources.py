@@ -17,6 +17,7 @@ RESOURCE_URIS = [
     "erp://catalog/tables",
     "erp://catalog/metrics",
     "erp://report/attribution/{report_id}",
+    "erp://draft/receipt/{action_id}",
     "erp://audit/runs",
     "erp://contract/tools",
 ]
@@ -70,6 +71,19 @@ def attribution_report(report_id: str) -> dict:
     return {"report_id": report_id, "available": True, **resp.json()}
 
 
+def receipt_draft(action_id: str) -> dict:
+    """待确认草稿经 Java 内部接口读取；资源不直连业务表。"""
+    url = (f"{settings.erp_base_url.rstrip('/')}"
+           f"/internal/agent/actions/{action_id}")
+    resp = httpx.get(url,
+                     headers={"X-ERP-Internal-Token": settings.erp_internal_token},
+                     timeout=5)
+    if resp.status_code != 200:
+        return {"action_id": action_id, "available": False,
+                "reason": f"draft lookup failed: HTTP {resp.status_code}"}
+    return {"action_id": action_id, "available": True, **resp.json()}
+
+
 def audit_runs(limit: int = 20) -> list[dict]:
     # userId 只取自 principal，调用方无法指定他人：审计上下文不能由参数越权。
     principal = current_principal()
@@ -92,5 +106,5 @@ def contract_tools() -> dict:
             for name, risk in TOOL_RISK.items()
         },
         "resource_uris": RESOURCE_URIS,
-        "notes": "MCP 不提供 WRITE 工具；create_receipt_draft 只生成待确认动作",
+        "notes": "MCP 不提供 WRITE 工具；create_receipt_draft / extract_receipt_document 只生成待确认动作",
     }

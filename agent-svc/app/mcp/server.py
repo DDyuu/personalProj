@@ -76,6 +76,19 @@ def create_receipt_draft(po_no: str, receipt_date: str | None = None,
     return tool_impl.create_receipt_draft(po_no, receipt_date, lines, note)
 
 
+@mcp.tool()
+def extract_receipt_document(file_name: str, content_type: str,
+                             content_b64: str) -> dict:
+    """从送货单文档抽取收货草稿（DRAFT），返回待确认动作。
+
+    Args:
+        file_name: 文件名，用于判断文本 / PDF / 图片。
+        content_type: MIME 类型，例如 text/plain、application/pdf、image/png。
+        content_b64: 文件内容的 Base64 编码。
+    """
+    return tool_impl.extract_receipt_document(file_name, content_type, content_b64)
+
+
 @mcp.resource("erp://catalog/tables")
 def catalog_tables() -> dict:
     """语义目录中的表、列说明，已剔除敏感列。"""
@@ -92,6 +105,12 @@ def catalog_metrics() -> dict:
 def attribution_report(report_id: str) -> dict:
     """异常归因报告；当前版本由 M3 提供。"""
     return resource_impl.attribution_report(report_id)
+
+
+@mcp.resource("erp://draft/receipt/{action_id}")
+def receipt_draft(action_id: str) -> dict:
+    """待确认收货草稿；approved 后包含 result.grnId / grnNo。"""
+    return resource_impl.receipt_draft(action_id)
 
 
 @mcp.resource("erp://audit/runs")

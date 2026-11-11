@@ -5,7 +5,7 @@ from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from fastapi import FastAPI
 from starlette.routing import Route
 
-from app.api import chat, health
+from app.api import chat, entry, health
 from app.config import settings
 from app.kb.mcp_server import build_kb_asgi, kb_mcp
 from app.mcp.server import build_asgi, mcp_lifespan
@@ -54,6 +54,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="erp-agent-svc", version="0.1.0", lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(chat.router)
+app.include_router(entry.router)
 
 mcp_asgi = build_asgi()
 app.mount("/mcp", mcp_asgi)

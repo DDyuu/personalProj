@@ -1,0 +1,22 @@
+# Checklist
+
+- [x] `deploy/initdb/18_doc_entry.sql` 已应用，`erp_agent_ro` 可读 `erp.md_material` / `erp.md_warehouse`
+- [x] `POST /api/agent/entry/extract` 返回 `actionId` / `draft.lines` / `extractMode`，失败返回可操作 422
+- [x] 草稿行包含 `poLineId`、`materialCode`、`qty`、`unitPrice`、`batchNo`、`remainingQty`、`level`、`issues`
+- [x] 物料匹配只在当前 PO 行内进行，编码优先、`pg_trgm` 阈值 0.25
+- [x] 单价偏差 >5% / >10% 为 `warn`，不阻断确认
+- [x] 数量超剩余量或物料未匹配为 `block`，界面禁止确认
+- [x] 确认接口在事务内重新锁动作与 PO 行并重算剩余量，不信任前端入参
+- [x] 确认成功创建 `grn_receipt(status='DRAFT', created_by_agent=true)` 与 `grn_line`，回写 `result.grnId/grnNo`
+- [x] 重复确认返回 409，且不产生第二张 GRN
+- [x] 驳回写入 `rejected` 与理由，之后不可确认
+- [x] `POST /api/grn/{id}/post` 过账后库存与 `po_line.received_qty` 更新
+- [x] MCP `extract_receipt_document` 风险为 DRAFT，资源 `erp://draft/receipt/{action_id}` 可读
+- [x] `erp://contract/tools` 同步工具与资源清单
+- [x] 桌面端登录后只有一份头部，可在「智能问数 / 单据录入」之间切换
+- [x] 桌面端完成「粘贴 → 核对 → 确认 → 过账」，阻断项可见且不可确认
+- [x] `python -m eval.run_entry_eval` 退出码 0，解析 / PO / 物料 / 分级均 100%
+- [x] `cd erp && mvn test` 全绿
+- [x] `cd agent-svc && python -m pytest` 全绿
+- [x] `python -m eval.run_attribution_eval` 仍 10/10
+- [x] 全程未执行任何 git 命令

@@ -1,5 +1,6 @@
 package com.erp.agent.audit;
 
+import com.erp.agent.entry.DocEntryService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -30,6 +31,9 @@ class AgentActionControllerTest {
 
     @MockBean
     private AgentAuditRepository agentAuditRepository;
+
+    @MockBean
+    private DocEntryService docEntryService;
 
     /**
      * erp-agent-gateway 是库模块，自身没有 @SpringBootApplication，

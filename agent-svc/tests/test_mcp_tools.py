@@ -105,6 +105,6 @@ def test_create_receipt_draft_only_calls_actions(monkeypatch, buyer) -> None:
 def test_no_write_tools_registered() -> None:
     assert set(tools.TOOL_RISK) == {
         "query_semantic", "get_purchase_order", "get_inventory_batches",
-        "create_receipt_draft",
+        "create_receipt_draft", "extract_receipt_document",
     }
     assert "WRITE" not in tools.TOOL_RISK.values()

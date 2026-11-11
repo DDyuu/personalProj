@@ -1,13 +1,5 @@
 <template>
   <div class="chat">
-    <header class="bar">
-      <span class="who">
-        {{ session.nickName }} ·
-        {{ session.dataScope === 'all' ? '全部数据权限' : '部门 ' + (session.deptIds || []).join(',') }}
-      </span>
-      <el-button size="small" @click="$emit('logout')">退出</el-button>
-    </header>
-
     <main class="body">
       <div class="ask">
         <el-input v-model="question" placeholder="例如：上个月库存周转率最差的五个物料"
@@ -42,7 +34,6 @@ import { ref } from 'vue';
 import { ask } from '../api';
 
 const props = defineProps({ session: { type: Object, required: true } });
-defineEmits(['logout']);
 
 const question = ref('');
 const loading = ref(false);
@@ -65,9 +56,7 @@ async function submit() {
 </script>
 
 <style scoped>
-.chat { display: flex; flex-direction: column; height: 100vh; }
-.bar { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; border-bottom: 1px solid #eee; }
-.who { font-size: 13px; color: #333; }
+.chat { display: flex; flex-direction: column; height: 100%; }
 .body { padding: 20px; display: flex; flex-direction: column; gap: 16px; overflow: auto; }
 .ask { display: flex; gap: 12px; }
 .result { display: flex; flex-direction: column; gap: 12px; }

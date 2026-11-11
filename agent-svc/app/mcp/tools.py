@@ -31,6 +31,7 @@ TOOL_RISK = {
     "get_purchase_order": "READ",
     "get_inventory_batches": "READ",
     "create_receipt_draft": "DRAFT",
+    "extract_receipt_document": "DRAFT",
 }
 
 MAX_FILTERS = 8
@@ -192,3 +193,54 @@ def _post_action(run_id: str, payload: dict) -> dict:
         raise RuntimeError(f"动作请求失败：HTTP {resp.status_code} {resp.text[:200]}")
     return {"action_id": resp.json().get("id"), "status": "pending",
             "message": DRAFT_MESSAGE}
+
+
+def _entry_service():
+    """MCP 复用与 HTTP 入口相同的编排；审计仍由 EntryService 负责。"""
+    from app.entry.erp_client import ErpInternalClient
+    from app.entry.lookup import DbEntryLookup
+    from app.entry.service import EntryService
+    from app.llm.client import build_llm
+
+    return EntryService(
+        lookup=DbEntryLookup(settings.ro_dsn),
+        llm=build_llm(settings.llm_base_url, settings.llm_api_key,
+                      settings.llm_model, settings.llm_timeout_seconds),
+        audit=_audit_client(),
+        erp=ErpInternalClient(settings.erp_base_url, settings.erp_internal_token),
+    )
+
+
+def extract_receipt_document(file_name: str, content_type: str,
+                             content_b64: str) -> dict:
+    """从送货单文档抽取收货草稿（DRAFT）。
+
+    不套 _record：EntryService 内部已经以 mode='mcp' 建一条 run，
+    并记录 extract_document / create_receipt_draft 两次 tool_call。
+    外面再包一层会产生两条 run，审计链反而断裂。
+    """
+    from app.entry.service import ExtractCommand
+
+    file_name = (file_name or "").strip()
+    if not file_name:
+        raise ValueError("file_name 不能为空")
+    if not content_b64:
+        raise ValueError("content_b64 不能为空")
+
+    principal = current_principal()
+    result = _entry_service().extract(ExtractCommand(
+        user_id=principal.user_id,
+        file_name=file_name,
+        content_type=content_type or "text/plain",
+        content_b64=content_b64,
+        data_scope=principal.data_scope,
+        dept_ids=principal.dept_ids,
+        mode="mcp",
+    ))
+    return {
+        "action_id": result["actionId"],
+        "status": "pending",
+        "extract_mode": result["extractMode"],
+        "draft": result["draft"],
+        "message": DRAFT_MESSAGE,
+    }
