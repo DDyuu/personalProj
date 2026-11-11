@@ -89,6 +89,17 @@ def extract_receipt_document(file_name: str, content_type: str,
     return tool_impl.extract_receipt_document(file_name, content_type, content_b64)
 
 
+@mcp.tool()
+def track_business(intent: str, target_ref: str | None = None) -> dict:
+    """业务对象追踪（TRACE，只读）。启动 LangGraph 子图进行多步业务追踪，返回完整追踪报告。
+
+    Args:
+        intent: 用户原始意图，如 "PO-2024-0157 卡在哪了"。
+        target_ref: 可选的显式业务对象标识，如 "PO-2024-0157"。
+    """
+    return tool_impl.track_business(intent, target_ref)
+
+
 @mcp.resource("erp://catalog/tables")
 def catalog_tables() -> dict:
     """语义目录中的表、列说明，已剔除敏感列。"""

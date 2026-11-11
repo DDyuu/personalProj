@@ -32,6 +32,7 @@ TOOL_RISK = {
     "get_inventory_batches": "READ",
     "create_receipt_draft": "DRAFT",
     "extract_receipt_document": "DRAFT",
+    "track_business": "TRACE",
 }
 
 MAX_FILTERS = 8
@@ -244,3 +245,38 @@ def extract_receipt_document(file_name: str, content_type: str,
         "draft": result["draft"],
         "message": DRAFT_MESSAGE,
     }
+
+
+def track_business(intent: str, target_ref: str | None = None) -> dict:
+    """业务对象追踪（只读，不写业务表）。
+
+    内部创建 TrackService 并启动 LangGraph 子图，可能产生多条 tool_call 流水。
+    审计由 TrackService 内部以 mode='mcp_track' 登记一条 run + 每步 tool_call，
+    外层不再包一层 _record 避免双 run。
+
+    Args:
+        intent: 用户原始意图，如 "PO-2024-0157 卡在哪了"。
+        target_ref: 可选的显式业务对象标识，如 "PO-2024-0157"。
+    """
+    from app.config import settings
+    from app.llm.client import build_llm
+    from app.track.service import TrackService
+    from app.track.tools import TrackTools
+
+    principal = current_principal()
+
+    service = TrackService(
+        llm=build_llm(settings.llm_base_url, settings.llm_api_key,
+                      settings.llm_model, settings.llm_timeout_seconds),
+        tools=TrackTools(settings.ro_dsn, audit_client=_audit_client(),
+                         user_id=principal.user_id),
+        audit=_audit_client(),
+        max_steps=10,
+        total_timeout=30.0,
+    )
+    return service.run(
+        intent=intent,
+        target_ref=target_ref,
+        user_id=principal.user_id,
+        data_scope=principal.data_scope,
+    )

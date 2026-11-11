@@ -95,3 +95,9 @@ export async function rejectEntryAction(token, id, reason) {
 export async function postGrn(token, grnId) {
   return requestJson(`/api/grn/${grnId}/post`, { method: 'POST', token });
 }
+
+export async function trackIntent(token, intent, targetRef) {
+  return requestJson('/api/agent/track', {
+    method: 'POST', token, body: { intent, targetRef }
+  });
+}

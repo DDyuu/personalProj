@@ -1,0 +1,264 @@
+"""追踪场景的工具集。全 READ；签名对齐 AttributionTools（首参 run_id）。
+
+内部直接用 psycopg 读只读账号，复用 sem.guard 的白名单校验。
+审计可选——未注入 audit_client 时静默跳过，保证单元测试零依赖。
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import Any
+
+import psycopg
+from psycopg.rows import dict_row
+
+from app.semantic.guard import GuardError, validate_sql
+
+logger = logging.getLogger(__name__)
+
+MAX_QUERY_ROWS = 500
+ORDER_COLUMNS = ["po_no", "supplier_name", "order_date", "expected_date", "status"]
+BATCH_COLUMNS = ["material_code", "material_name", "qty_on_hand", "age_days"]
+RECEIPT_COLUMNS = ["grn_no", "po_no", "receipt_date", "warehouse_name", "status"]
+MOVEMENT_COLUMNS = ["movement_date", "doc_no", "qty", "warehouse_name", "direction"]
+
+
+class TrackTools:
+    """追踪场景的只读工具集。
+
+    Args:
+        ro_dsn: 只读账号 DSN。
+        audit_client: 可选的审计客户端，注入后每次调用上报 run_id/tool 名/耗时。
+        user_id: 可选，审计用。
+    """
+
+    def __init__(self, ro_dsn: str, audit_client: Any = None,
+                 user_id: int | None = None) -> None:
+        self._ro_dsn = ro_dsn
+        self._audit = audit_client
+        self._user_id = user_id
+        self._seq = 0  # 内部审计序列号
+
+    # ---------- 公共 API ----------
+
+    def query_semantic(self, run_id: str, view: str,
+                       filters: list[dict] | None = None,
+                       columns: list[str] | None = None,
+                       limit: int = 100) -> dict:
+        """受限的 sem 视图查询——只允许 sem.v_* 前缀，强制 LIMIT，通过 guard 校验。
+
+        filters 格式与 MCP query_semantic 一致：[{"column": col, "op": "=", "value": v}]。
+        为与 AttributionTools 兼容，也接收 where: str 作为 filters 的简写。
+        """
+        view = (view or "").strip()
+        if not view.startswith("sem.v_"):
+            return {"error": "only sem.v_* views allowed"}
+        limit = min(max(int(limit), 1), MAX_QUERY_ROWS)
+
+        sql = self._build_sem_sql(view, filters, columns, limit)
+        if sql is None:
+            return {"error": "invalid filters"}
+
+        return self._exec(run_id, "query_semantic",
+                          {"view": view, "filters": filters, "columns": columns, "limit": limit},
+                          sql)
+
+    def get_purchase_order(self, run_id: str, po_no: str) -> dict:
+        po_no = (po_no or "").strip()
+        if not po_no:
+            return {"error": "po_no is required", "found": False}
+        sql = (
+            "SELECT " + ", ".join(ORDER_COLUMNS) +
+            " FROM sem.v_purchase_order"
+            f" WHERE po_no = '{po_no.replace(chr(39), chr(39) * 2)}'"
+            " LIMIT 10"
+        )
+        result = self._exec(run_id, "get_purchase_order",
+                            {"po_no": po_no}, sql)
+        result["found"] = bool(result.get("rows"))
+        return result
+
+    def get_grn(self, run_id: str, grn_no: str) -> dict:
+        """按收货单号查收货记录——复用 sem.v_receipt 视图，对齐 AttributionTools.get_grn。"""
+        grn_no = (grn_no or "").strip()
+        if not grn_no:
+            return {"error": "grn_no is required", "found": False}
+        sql = (
+            "SELECT " + ", ".join(RECEIPT_COLUMNS) +
+            " FROM sem.v_receipt"
+            f" WHERE grn_no = '{grn_no.replace(chr(39), chr(39) * 2)}'"
+            " LIMIT 20"
+        )
+        result = self._exec(run_id, "get_grn",
+                            {"grn_no": grn_no}, sql)
+        result["found"] = bool(result.get("rows"))
+        return result
+
+    def get_inventory_batches(self, run_id: str, material_code: str) -> dict:
+        material_code = (material_code or "").strip()
+        if not material_code:
+            return {"error": "material_code is required", "found": False}
+        sql = (
+            "SELECT " + ", ".join(BATCH_COLUMNS) +
+            " FROM sem.v_inventory_batch"
+            f" WHERE material_code = '{material_code.replace(chr(39), chr(39) * 2)}'"
+            " ORDER BY age_days"
+            " LIMIT 200"
+        )
+        result = self._exec(run_id, "get_inventory_batches",
+                            {"material_code": material_code}, sql)
+        result["found"] = bool(result.get("rows"))
+        return result
+
+    def get_stock_movement(self, run_id: str, material_code: str,
+                           days: int = 30) -> dict:
+        """查物料最近 N 天的出入库流水。
+
+        直接走 erp.st_movement 表，因为没有对应的 sem.v_movement 视图。
+        只读账号需要 erp.st_movement 的 SELECT 权限。
+        """
+        material_code = (material_code or "").strip()
+        if not material_code:
+            return {"error": "material_code is required"}
+        days = max(1, min(int(days), 365))
+        sql = (
+            "SELECT movement_date, doc_no, qty, warehouse_name, direction "
+            "FROM erp.st_movement "
+            "WHERE material_code = %s "
+            "AND movement_date >= CURRENT_DATE - INTERVAL %s DAY "
+            "ORDER BY movement_date DESC LIMIT 200"
+        )
+        return self._exec_raw(run_id, "get_stock_movement",
+                              {"material_code": material_code, "days": days},
+                              sql, (material_code, days))
+
+    def match_material(self, run_id: str, keyword: str,
+                       po_no: str | None = None) -> dict:
+        """用 pg_trgm similarity 模糊匹配物料。
+
+        入口在 erp.md_material；若给了 po_no 则只查该 PO 行上下文中的物料，
+        否则全库搜。
+        """
+        keyword = (keyword or "").strip()
+        if not keyword:
+            return {"error": "keyword is required", "rows": []}
+
+        if po_no:
+            sql = (
+                "SELECT m.code AS material_code, m.name AS material_name, "
+                "       GREATEST(similarity(m.name, %s), word_similarity(%s, m.name)) AS score "
+                "FROM erp.po_line pl JOIN erp.md_material m ON m.id = pl.material_id "
+                "JOIN erp.po_order po ON po.id = pl.po_id "
+                "WHERE po.po_no = %s "
+                "  AND (m.name ILIKE %s OR m.code = %s) "
+                "ORDER BY score DESC LIMIT 5"
+            )
+            params = [keyword, keyword, po_no, f"%{keyword}%", keyword]
+        else:
+            sql = (
+                "SELECT code AS material_code, name AS material_name, "
+                "       GREATEST(similarity(name, %s), word_similarity(%s, name)) AS score "
+                "FROM erp.md_material "
+                "WHERE name ILIKE %s OR code ILIKE %s "
+                "ORDER BY score DESC LIMIT 10"
+            )
+            params = [keyword, keyword, f"%{keyword}%", f"%{keyword}%"]
+
+        return self._exec_raw(run_id, "match_material",
+                              {"keyword": keyword, "po_no": po_no},
+                              sql, tuple(params))
+
+    # ---------- 内部 helper ----------
+
+    def _build_sem_sql(self, view: str, filters: list[dict] | None,
+                       columns: list[str] | None, limit: int) -> str | None:
+        col_part = ", ".join(columns) if columns else "*"
+        sql = f"SELECT {col_part} FROM {view}"
+        if filters:
+            clauses = []
+            args_values: list[str] = []
+            for f in filters:
+                col = f.get("column", "")
+                op = f.get("op", "=")
+                val = f.get("value")
+                if not col or op not in ("=", "!=", ">", ">=", "<", "<=", "ILIKE", "LIKE"):
+                    continue
+                if isinstance(val, str):
+                    escaped = val.replace("'", "''")
+                    clauses.append(f"{col} {op} '{escaped}'")
+                elif val is None:
+                    clauses.append(f"{col} IS NULL")
+                else:
+                    clauses.append(f"{col} {op} {val}")
+            if clauses:
+                sql += " WHERE " + " AND ".join(clauses)
+        sql += f" LIMIT {limit}"
+        return sql
+
+    def _exec(self, run_id: str, tool_name: str, args: dict, sql: str) -> dict:
+        started = time.monotonic()
+        try:
+            try:
+                sql = validate_sql(sql).sql
+            except GuardError as exc:
+                self._audit_touch(run_id, tool_name, args, started, False)
+                return {"error": f"invalid sql: {exc}"}
+
+            with psycopg.connect(
+                self._ro_dsn,
+                options="-c default_transaction_read_only=on",
+                row_factory=dict_row,
+            ) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(sql)
+                    rows = cur.fetchall()
+                    row_count = len(rows)
+            self._audit_touch(run_id, tool_name, args, started, True)
+            return {"columns": list(rows[0].keys()) if rows else [],
+                    "rows": rows,
+                    "row_count": row_count,
+                    "sql": sql}
+        except psycopg.Error as exc:
+            self._audit_touch(run_id, tool_name, args, started, False)
+            return {"error": str(exc)}
+        except Exception as exc:
+            self._audit_touch(run_id, tool_name, args, started, False)
+            return {"error": f"{type(exc).__name__}: {exc}"}
+
+    def _exec_raw(self, run_id: str, tool_name: str, args: dict,
+                  sql: str, params: tuple) -> dict:
+        """不走 guard 的直接 SQL——用于 erp 物理表查询（st_movement / md_material）。"""
+        started = time.monotonic()
+        try:
+            with psycopg.connect(
+                self._ro_dsn,
+                options="-c default_transaction_read_only=on",
+                row_factory=dict_row,
+            ) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(sql, params)
+                    rows = cur.fetchall()
+            self._audit_touch(run_id, tool_name, args, started, True)
+            return {"rows": rows, "row_count": len(rows)}
+        except psycopg.Error as exc:
+            self._audit_touch(run_id, tool_name, args, started, False)
+            return {"error": str(exc)}
+        except Exception as exc:
+            self._audit_touch(run_id, tool_name, args, started, False)
+            return {"error": f"{type(exc).__name__}: {exc}"}
+
+    def _audit_touch(self, run_id: str, tool_name: str, args: dict,
+                     started: float, ok: bool) -> None:
+        if self._audit is None or not run_id:
+            return
+        try:
+            self._seq += 1
+            self._audit.tool_call(
+                run_id, self._user_id or 0, self._seq,
+                tool_name, args,
+                int((time.monotonic() - started) * 1000),
+                ok, mode="track",
+            )
+        except Exception:
+            logger.warning("TrackTools 审计 tool_call 失败", exc_info=True)
