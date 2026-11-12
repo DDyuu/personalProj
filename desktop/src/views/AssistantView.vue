@@ -1,65 +1,96 @@
 <template>
   <div class="assistant">
-    <main ref="scrollBox" class="body">
+    <main ref="scrollBox" class="assistant-body">
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
 
-      <div v-if="!messages.length" class="intro">
-        <h3>采购助手</h3>
-        <p>
-          可以问：某张采购单到哪了、库存够不够、供应商是否超期、制度怎么规定。
+      <section v-if="!messages.length" class="intro">
+        <div class="intro-top">
+          <p class="kicker">Tools first, answers second</p>
+          <span class="intro-badge">READ ONLY</span>
+        </div>
+        <h2>把问题交给工具，<br />把结论交给你。</h2>
+        <p class="intro-lead">
+          可以问某张采购单到哪了、库存够不够、供应商是否超期、制度怎么规定。
           助手只做只读查询，不会替你下草稿或过账。
         </p>
-      </div>
+        <div class="chip-row">
+          <button v-for="item in suggestions" :key="item" type="button"
+                  class="chip" @click="askSuggestion(item)">{{ item }}</button>
+        </div>
+        <div class="intro-rules">
+          <span>只读查询</span>
+          <span>制度引用</span>
+          <span>工具过程可追溯</span>
+        </div>
+      </section>
 
       <div v-for="(message, index) in messages" :key="index"
            class="msg" :class="message.role">
-        <div class="bubble">
-          <div class="text">{{ message.content }}</div>
+        <span class="msg-avatar">{{ message.role === 'user' ? '你' : 'AI' }}</span>
+        <div class="bubble-wrap">
+          <span class="msg-role">
+            {{ message.role === 'user' ? '你' : '采购助手 · 只读' }}
+          </span>
+          <div class="bubble">
+            <div class="text">{{ message.content }}</div>
 
-          <div v-if="message.citations && message.citations.length" class="cites">
-            <span class="label">引用</span>
-            <el-tag v-for="(cite, ci) in message.citations" :key="ci"
-                    size="small" effect="plain">
-              {{ cite.ref }}<template v-if="cite.note"> · {{ cite.note }}</template>
-            </el-tag>
+            <div v-if="message.citations && message.citations.length" class="cites">
+              <span class="cites-label">引用</span>
+              <el-tag v-for="(cite, ci) in message.citations" :key="ci"
+                      size="small" effect="plain">
+                {{ cite.ref }}<template v-if="cite.note"> · {{ cite.note }}</template>
+              </el-tag>
+            </div>
+
+            <el-collapse v-if="message.toolCalls && message.toolCalls.length"
+                         class="trace">
+              <el-collapse-item :title="`工具调用 ${message.toolCalls.length} 次`"
+                                :name="'trace-' + index">
+                <el-table :data="message.toolCalls" size="small" border>
+                  <el-table-column prop="seq" label="#" width="52" />
+                  <el-table-column prop="tool" label="工具" width="170" />
+                  <el-table-column label="参数" min-width="220">
+                    <template #default="{ row }">
+                      <pre class="args">{{ formatArgs(row.args) }}</pre>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="结果" width="76">
+                    <template #default="{ row }">
+                      <el-tag :type="row.ok ? 'success' : 'danger'" size="small">
+                        {{ row.ok ? 'ok' : 'fail' }}
+                      </el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="duration_ms" label="耗时(ms)" width="96" />
+                </el-table>
+              </el-collapse-item>
+            </el-collapse>
           </div>
-
-          <el-collapse v-if="message.toolCalls && message.toolCalls.length"
-                       class="trace">
-            <el-collapse-item :title="`工具调用 ${message.toolCalls.length} 次`"
-                              :name="'trace-' + index">
-              <el-table :data="message.toolCalls" size="small" border>
-                <el-table-column prop="seq" label="#" width="52" />
-                <el-table-column prop="tool" label="工具" width="170" />
-                <el-table-column label="参数" min-width="220">
-                  <template #default="{ row }">
-                    <pre class="args">{{ formatArgs(row.args) }}</pre>
-                  </template>
-                </el-table-column>
-                <el-table-column label="结果" width="76">
-                  <template #default="{ row }">
-                    <el-tag :type="row.ok ? 'success' : 'danger'" size="small">
-                      {{ row.ok ? 'ok' : 'fail' }}
-                    </el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column prop="duration_ms" label="耗时(ms)" width="96" />
-              </el-table>
-            </el-collapse-item>
-          </el-collapse>
         </div>
       </div>
 
       <div v-if="loading" class="msg assistant">
-        <div class="bubble thinking">正在查询与核对…</div>
+        <span class="msg-avatar">AI</span>
+        <div class="bubble-wrap">
+          <span class="msg-role">采购助手 · 只读</span>
+          <div class="bubble thinking">
+            <span></span><span></span><span></span>
+            正在查询与核对
+          </div>
+        </div>
       </div>
     </main>
 
     <footer class="composer">
-      <el-input v-model="question" :disabled="loading"
-                placeholder="例如：PO-20241110-001 到哪了？要不要催供应商"
-                @keyup.enter="submit" />
-      <el-button type="primary" :loading="loading" @click="submit">发送</el-button>
+      <div class="composer-inner">
+        <el-input v-model="question" :disabled="loading" size="large"
+                  placeholder="例如：PO-20241110-001 到哪了？要不要催供应商"
+                  @keyup.enter="submit" />
+        <el-button type="primary" size="large" :loading="loading" @click="submit">
+          发送
+        </el-button>
+      </div>
+      <p class="composer-hint">Enter 发送 · 助手不会执行写操作</p>
     </footer>
   </div>
 </template>
@@ -69,6 +100,12 @@ import { nextTick, ref } from 'vue';
 import { assistantChat } from '../api';
 
 const props = defineProps({ session: { type: Object, required: true } });
+
+const suggestions = [
+  '最近的采购单有哪些逾期风险？',
+  '哪些物料库存偏低，需要补货？',
+  '供应商交付及时率怎么考核？'
+];
 
 const messages = ref([]);
 const question = ref('');
@@ -81,6 +118,11 @@ function buildHistory() {
     role: message.role,
     content: message.content
   }));
+}
+
+async function askSuggestion(text) {
+  question.value = text;
+  await submit();
 }
 
 async function submit() {
@@ -123,22 +165,297 @@ async function scrollToBottom() {
 </script>
 
 <style scoped>
-.assistant { display: flex; flex-direction: column; height: 100%; }
-.body { flex: 1; min-height: 0; overflow: auto; padding: 20px; display: flex;
-        flex-direction: column; gap: 16px; }
-.intro h3 { margin: 0 0 8px; font-size: 16px; }
-.intro p { margin: 0; color: #666; font-size: 13px; line-height: 1.7; max-width: 720px; }
-.msg { display: flex; }
-.msg.user { justify-content: flex-end; }
-.msg.assistant { justify-content: flex-start; }
-.bubble { max-width: 78%; padding: 12px 14px; border-radius: 10px;
-          background: #f5f6f8; font-size: 14px; line-height: 1.7; }
-.msg.user .bubble { background: #e8f3ff; }
-.text { white-space: pre-wrap; word-break: break-word; }
-.thinking { color: #888; }
-.cites { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.cites .label { font-size: 12px; color: #777; }
-.trace { margin-top: 10px; }
-.args { margin: 0; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
-.composer { display: flex; gap: 12px; padding: 12px 20px; border-top: 1px solid #eee; }
+.assistant {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.assistant-body {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 30px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow: auto;
+}
+
+.intro {
+  position: relative;
+  padding: 30px 32px 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(620px 320px at 90% -20%, rgba(177, 90, 42, 0.12), transparent 62%),
+    linear-gradient(135deg, rgba(255, 253, 248, 0.96), rgba(247, 242, 232, 0.9));
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.intro::after {
+  content: "?";
+  position: absolute;
+  right: 14px;
+  bottom: -74px;
+  color: rgba(177, 90, 42, 0.055);
+  font-family: var(--font-display);
+  font-size: 220px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.intro-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.intro-badge {
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+.intro h2 {
+  position: relative;
+  z-index: 1;
+  margin: 14px 0 0;
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.14;
+}
+
+.intro-lead {
+  position: relative;
+  z-index: 1;
+  max-width: 620px;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.85;
+}
+
+.intro .chip-row {
+  position: relative;
+  z-index: 1;
+  margin-top: 22px;
+}
+
+.intro-rules {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.msg.user {
+  flex-direction: row-reverse;
+}
+
+.msg-avatar {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  margin-top: 18px;
+  border-radius: 50%;
+  background: var(--ink-800);
+  color: #f4e9da;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.msg.user .msg-avatar {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.bubble-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: min(76%, 780px);
+}
+
+.msg.user .bubble-wrap {
+  align-items: flex-end;
+}
+
+.msg-role {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.bubble {
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px 14px 14px 14px;
+  background: rgba(255, 253, 248, 0.88);
+  box-shadow: var(--shadow-sm);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+
+.msg.user .bubble {
+  border-color: rgba(177, 90, 42, 0.24);
+  border-radius: 14px 4px 14px 14px;
+  background: var(--accent-soft);
+}
+
+.text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+
+.thinking span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: soft-pulse 1.2s ease-in-out infinite;
+}
+
+.thinking span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.thinking span:nth-child(3) {
+  animation-delay: 0.3s;
+  margin-right: 6px;
+}
+
+.cites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.cites-label {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+
+.trace {
+  margin-top: 10px;
+}
+
+.args {
+  margin: 0;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.composer {
+  position: relative;
+  padding: 14px 30px 12px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(241, 237, 228, 0.5), var(--paper));
+}
+
+.composer-inner {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.composer-inner :deep(.el-input) {
+  flex: 1;
+}
+
+.composer-inner :deep(.el-input__wrapper) {
+  min-height: 44px;
+  background: var(--surface-raised);
+}
+
+.composer-inner .el-button {
+  min-width: 96px;
+  height: 44px;
+}
+
+.composer-hint {
+  max-width: 1120px;
+  margin: 8px auto 0;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .assistant-body {
+    padding: 20px 18px 16px;
+  }
+
+  .intro {
+    padding: 24px 20px 20px;
+  }
+
+  .bubble-wrap {
+    max-width: calc(100% - 42px);
+  }
+
+  .composer {
+    padding: 12px 18px 10px;
+  }
+}
+
+@media (max-width: 620px) {
+  .composer-inner {
+    flex-direction: column;
+  }
+
+  .composer-inner .el-button {
+    width: 100%;
+  }
+}
 </style>

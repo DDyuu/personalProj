@@ -1,44 +1,97 @@
 <template>
-  <div class="entry">
+  <div class="entry page">
     <section class="panel">
-      <h3>1. 导入送货单</h3>
+      <div class="panel-head">
+        <div class="step-head">
+          <span class="step-no">01</span>
+          <div>
+            <h3 class="panel-title">导入送货单</h3>
+            <p class="panel-sub">文本、文本层 PDF 或图片；图片需要服务端 OCR 依赖。</p>
+          </div>
+        </div>
+        <el-tag size="small" effect="plain">EXTRACT ONLY</el-tag>
+      </div>
+
       <div class="source">
         <el-upload ref="uploadRef" drag action="#" :auto-upload="false"
                    :show-file-list="false" :on-change="onFileChange"
                    accept=".txt,.md,.csv,.pdf,.png,.jpg,.jpeg">
-          <div class="hint">拖入或点击选择文件</div>
-          <div class="hint small">文本 / 文本层 PDF / 图片（图片需服务端安装 OCR 依赖）</div>
+          <div class="upload-inner">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"
+                 aria-hidden="true">
+              <path d="M12 16V4" />
+              <path d="M8 8l4-4 4 4" />
+              <path d="M4 16v4h16v-4" />
+            </svg>
+            <strong>拖入或点击选择文件</strong>
+            <span>TXT / MD / CSV / PDF / PNG / JPG</span>
+          </div>
         </el-upload>
+
         <div class="paste">
           <el-input v-model="pasted" type="textarea" :rows="8"
-                    placeholder="或直接粘贴送货单文本" />
-          <el-button type="primary" :loading="extracting" @click="extractPasted">
-            抽取粘贴文本
-          </el-button>
+                    placeholder="或直接粘贴送货单文本，例如：PO-2026-0001 / 六角螺栓 M8 100" />
+          <div class="paste-actions">
+            <el-button type="primary" :loading="extracting" @click="extractPasted">
+              抽取粘贴文本
+            </el-button>
+            <span class="paste-note">抽取结果只生成待确认草稿，不会直接入库。</span>
+          </div>
         </div>
       </div>
-      <p v-if="error" class="error">{{ error }}</p>
+
+      <p v-if="error" class="error-text">{{ error }}</p>
     </section>
 
     <section class="panel">
-      <div class="row">
-        <h3>2. 待确认动作</h3>
+      <div class="panel-head">
+        <div class="step-head">
+          <span class="step-no">02</span>
+          <div>
+            <h3 class="panel-title">待确认动作</h3>
+            <p class="panel-sub">点击任意一行查看抽取详情并核对。</p>
+          </div>
+        </div>
         <el-button size="small" @click="loadActions">刷新</el-button>
       </div>
+
       <el-table :data="actions" size="small" border @row-click="openAction">
         <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="actionType" label="类型" width="180" />
-        <el-table-column prop="status" label="状态" width="100" />
+        <el-table-column label="类型" width="180">
+          <template #default="{ row }">{{ actionTypeLabel(row.actionType) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <el-tag :type="statusTag(row.status)" size="small">
+              {{ statusLabel(row.status) }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="单号" width="140">
           <template #default="{ row }">{{ poOf(row) }}</template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" />
+        <el-table-column label="创建时间" width="180">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
       </el-table>
-      <p v-if="!actions.length" class="empty">没有待确认动作</p>
+      <div v-if="!actions.length" class="empty-state">没有待确认动作</div>
     </section>
 
-    <section v-if="draft" class="panel">
-      <h3>3. 核对并确认</h3>
+    <section v-if="draft" class="panel draft-panel">
+      <div class="panel-head">
+        <div class="step-head">
+          <span class="step-no">03</span>
+          <div>
+            <h3 class="panel-title">核对并确认</h3>
+            <p class="panel-sub">确认后生成入库单草稿，过账才会写入库存。</p>
+          </div>
+        </div>
+        <el-tag v-if="actionId" type="warning" size="small">
+          待确认动作 #{{ actionId }}
+        </el-tag>
+      </div>
+
       <el-descriptions :column="4" border size="small">
         <el-descriptions-item label="采购单">{{ draft.poNo }}</el-descriptions-item>
         <el-descriptions-item label="供应商">{{ draft.supplierName }}</el-descriptions-item>
@@ -131,6 +184,31 @@ function tagType(level) {
   if (level === 'warn') return 'warning';
   if (level === 'info') return 'info';
   return 'success';
+}
+
+function statusTag(status) {
+  if (status === 'approved') return 'success';
+  if (status === 'rejected') return 'danger';
+  return 'warning';
+}
+
+function statusLabel(status) {
+  if (status === 'approved') return '已确认';
+  if (status === 'rejected') return '已驳回';
+  if (status === 'pending') return '待确认';
+  return status || '—';
+}
+
+function actionTypeLabel(type) {
+  if (type === 'create_receipt_draft') return '生成收货单草稿';
+  return type || '—';
+}
+
+function formatTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString('zh-CN', { hour12: false });
 }
 
 function issuesText(row) {
@@ -304,15 +382,79 @@ async function post() {
 </script>
 
 <style scoped>
-.entry { height: 100%; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-.panel { border: 1px solid #eee; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.panel h3 { margin: 0; font-size: 15px; }
-.row { display: flex; justify-content: space-between; align-items: center; }
-.source { display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
-.paste { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.actions { display: flex; gap: 12px; }
-.hint { font-size: 13px; color: #555; }
-.hint.small { font-size: 12px; color: #888; }
-.empty { color: #888; font-size: 13px; margin: 0; }
-.error { color: #e8463a; font-size: 13px; margin: 0; }
+.entry {
+  height: 100%;
+  overflow: auto;
+}
+
+.source {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.upload-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 10px;
+}
+
+.upload-inner svg {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 4px;
+  color: var(--accent);
+}
+
+.upload-inner strong {
+  color: var(--text-soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.upload-inner span {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+}
+
+.paste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.paste-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.paste-note {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.draft-panel {
+  animation: rise-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .entry {
+    padding: 20px 18px 40px;
+  }
+
+  .source {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

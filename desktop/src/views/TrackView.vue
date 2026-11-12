@@ -1,29 +1,96 @@
 <template>
-  <div class="track">
+  <div class="track page">
     <section class="panel">
-      <h3>追踪请求</h3>
-      <div class="row">
-        <el-input v-model="intent" placeholder="例如：PO-2024-0157 为什么还没入库？"
-                  style="flex: 1" />
-        <el-input v-model="targetRef" placeholder="目标单号 (PO-/GRN-/MAT-...)"
-                  style="width: 260px" clearable />
-        <el-button type="primary" :loading="loading" @click="submit">开始追踪</el-button>
+      <div class="panel-head">
+        <div class="step-head">
+          <span class="step-no">01</span>
+          <div>
+            <h3 class="panel-title">发起追踪</h3>
+            <p class="panel-sub">输入业务问题，或直接给出 PO / GRN / 物料编号。</p>
+          </div>
+        </div>
+        <el-tag size="small" effect="plain">READ ONLY</el-tag>
+      </div>
+
+      <div class="track-form">
+        <el-input v-model="intent" size="large"
+                  placeholder="例如：PO-2024-0157 为什么还没入库？" />
+        <el-input v-model="targetRef" size="large"
+                  placeholder="目标单号 (PO-/GRN-/MAT-...)" clearable />
+        <el-button type="primary" size="large" :loading="loading" @click="submit">
+          开始追踪
+        </el-button>
+      </div>
+      <p class="form-note">
+        追踪只读取语义视图；工具调用、耗时与结果都会记录到同一轮审计。
+      </p>
+    </section>
+
+    <section v-if="!result && !loading" class="idle-flow">
+      <div class="flow-step">
+        <span>01</span>
+        <div>
+          <strong>识别目标</strong>
+          <small>从意图或单号定位业务对象</small>
+        </div>
+      </div>
+      <i></i>
+      <div class="flow-step">
+        <span>02</span>
+        <div>
+          <strong>工具取证</strong>
+          <small>采购、收货、库存、流水逐项查询</small>
+        </div>
+      </div>
+      <i></i>
+      <div class="flow-step">
+        <span>03</span>
+        <div>
+          <strong>生成报告</strong>
+          <small>时间线、阻断点与下一步动作</small>
+        </div>
       </div>
     </section>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" />
 
     <template v-if="result">
-      <section class="panel">
-        <div class="head">
-          <h3>追踪报告</h3>
+      <section class="panel report-panel">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">Trace report</p>
+            <h3 class="panel-title">追踪报告</h3>
+          </div>
           <div class="head-right">
-            <span v-if="result.target" class="target">
-              目标：{{ result.target.type }} · {{ result.target.ref }}
+            <span v-if="result.target" class="target mono">
+              {{ result.target.type }} · {{ result.target.ref }}
             </span>
             <el-tag :type="statusTagType(result.status)" size="large">
               {{ statusLabel(result.status) }}
             </el-tag>
+          </div>
+        </div>
+
+        <div class="metric-grid">
+          <div class="metric">
+            <span class="metric-label">执行步骤</span>
+            <strong class="metric-value">{{ summary.steps }}</strong>
+            <span class="metric-note">图内推理步数</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">工具调用</span>
+            <strong class="metric-value">{{ summary.tools }}</strong>
+            <span class="metric-note">只读查询次数</span>
+          </div>
+          <div class="metric" :class="{ danger: summary.blockers > 0, success: summary.blockers === 0 }">
+            <span class="metric-label">阻断点</span>
+            <strong class="metric-value">{{ summary.blockers }}</strong>
+            <span class="metric-note">{{ summary.blockers > 0 ? '需要人工处理' : '链路顺畅' }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">时间线</span>
+            <strong class="metric-value">{{ summary.timeline }}</strong>
+            <span class="metric-note">关键业务事件</span>
           </div>
         </div>
 
@@ -37,14 +104,24 @@
         </el-alert>
 
         <div v-if="result.next_actions && result.next_actions.length" class="next">
-          <span class="label">建议动作：</span>
-          <el-tag v-for="(a, i) in result.next_actions" :key="i" type="warning"
-                  effect="plain" style="margin-right: 8px">{{ a }}</el-tag>
+          <span class="next-label">建议动作</span>
+          <div class="chip-row">
+            <el-tag v-for="(a, i) in result.next_actions" :key="i" type="warning"
+                    effect="plain">{{ a }}</el-tag>
+          </div>
         </div>
       </section>
 
       <section class="panel">
-        <h3>时间线</h3>
+        <div class="panel-head">
+          <div class="step-head">
+            <span class="step-no">02</span>
+            <div>
+              <h3 class="panel-title">时间线</h3>
+              <p class="panel-sub">按业务对象回溯关键节点。</p>
+            </div>
+          </div>
+        </div>
         <el-timeline v-if="result.timeline && result.timeline.length">
           <el-timeline-item
             v-for="(ev, i) in result.timeline" :key="i"
@@ -53,11 +130,19 @@
             <span v-if="ev.source" class="src">（{{ ev.source }}）</span>
           </el-timeline-item>
         </el-timeline>
-        <p v-else class="empty">没有时间线事件</p>
+        <div v-else class="empty-state">没有时间线事件</div>
       </section>
 
       <section class="panel">
-        <h3>工具调用过程</h3>
+        <div class="panel-head">
+          <div class="step-head">
+            <span class="step-no">03</span>
+            <div>
+              <h3 class="panel-title">工具调用过程</h3>
+              <p class="panel-sub">每一次查询都可回放到具体参数与结果。</p>
+            </div>
+          </div>
+        </div>
         <el-table v-if="result.tool_call_history && result.tool_call_history.length"
                   :data="result.tool_call_history" border size="small">
           <el-table-column prop="step" label="#" width="60" />
@@ -80,17 +165,23 @@
           </el-table-column>
           <el-table-column prop="duration_ms" label="耗时(ms)" width="110" />
         </el-table>
-        <p v-else class="empty">没有工具调用记录</p>
+        <div v-else class="empty-state">没有工具调用记录</div>
       </section>
 
-      <section v-if="candidates.length" class="panel">
-        <h3>存在歧义，请选择正确目标后重新追踪</h3>
-        <el-radio-group v-model="chosenCandidate">
-          <el-radio v-for="(c, i) in candidates" :key="i" :label="c">
+      <section v-if="candidates.length" class="panel ambiguous-panel">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">Ambiguous target</p>
+            <h3 class="panel-title">存在歧义，请选择正确目标</h3>
+            <p class="panel-sub">系统找到多个可能的业务对象，确认后再继续追踪。</p>
+          </div>
+        </div>
+        <el-radio-group v-model="chosenCandidate" class="candidate-list">
+          <el-radio v-for="(c, i) in candidates" :key="i" :label="c" border>
             {{ c }}
           </el-radio>
         </el-radio-group>
-        <div class="row" style="margin-top: 12px">
+        <div>
           <el-button type="primary" :disabled="!chosenCandidate" @click="retryWithCandidate">
             按此目标重新追踪
           </el-button>
@@ -119,6 +210,16 @@ const candidates = computed(() => {
   if (Array.isArray(r.candidates)) return r.candidates;
   if (Array.isArray(r.ambiguous_candidates)) return r.ambiguous_candidates;
   return [];
+});
+
+const summary = computed(() => {
+  const r = result.value || {};
+  return {
+    steps: r.steps ?? 0,
+    tools: (r.tool_call_history || []).length,
+    blockers: (r.blockers || []).length,
+    timeline: (r.timeline || []).length
+  };
 });
 
 function statusTagType(s) {
@@ -177,17 +278,179 @@ function retryWithCandidate() {
 </script>
 
 <style scoped>
-.track { height: 100%; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-.panel { border: 1px solid #eee; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.panel h3 { margin: 0; font-size: 15px; }
-.row { display: flex; gap: 12px; align-items: center; }
-.head { display: flex; justify-content: space-between; align-items: center; }
-.head-right { display: flex; align-items: center; gap: 12px; }
-.target { color: #555; font-size: 13px; }
-.next { display: flex; align-items: center; flex-wrap: wrap; font-size: 13px; }
-.next .label { color: #555; margin-right: 8px; }
-.blocker-line { margin-top: 4px; font-size: 13px; }
-.src { color: #888; font-size: 12px; }
-.args { background: #f7f7f8; padding: 8px 12px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; font-size: 12px; margin: 0; }
-.empty { color: #888; font-size: 13px; margin: 0; }
+.track {
+  height: 100%;
+  overflow: auto;
+}
+
+.track-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px auto;
+  gap: 10px;
+}
+
+.track-form :deep(.el-input__wrapper) {
+  min-height: 44px;
+  background: var(--surface-raised);
+}
+
+.track-form .el-button {
+  height: 44px;
+  min-width: 108px;
+}
+
+.form-note {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.idle-flow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 22px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: rgba(255, 253, 248, 0.34);
+}
+
+.flow-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+
+.flow-step > span {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(177, 90, 42, 0.28);
+  border-radius: 50%;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+}
+
+.flow-step strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.flow-step small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.idle-flow > i {
+  width: 28px;
+  height: 1px;
+  flex: 0 0 28px;
+  background: var(--line-strong);
+}
+
+.report-panel {
+  animation: rise-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.target {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.next {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.next-label {
+  flex: 0 0 auto;
+  padding-top: 4px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.blocker-line {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.src {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.args {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(29, 34, 26, 0.045);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.candidate-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.candidate-list :deep(.el-radio) {
+  height: auto;
+  margin-right: 0;
+  padding: 9px 14px;
+  border-radius: 9px;
+}
+
+@media (max-width: 900px) {
+  .track {
+    padding: 20px 18px 40px;
+  }
+
+  .track-form {
+    grid-template-columns: 1fr;
+  }
+
+  .head-right {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .idle-flow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .idle-flow > i {
+    width: 1px;
+    height: 18px;
+    margin-left: 14px;
+  }
+}
 </style>

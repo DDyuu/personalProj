@@ -1,44 +1,87 @@
 <template>
-  <div class="ap">
+  <div class="ap page">
     <section class="panel">
-      <div class="row">
-        <div class="left">
-          <el-select v-model="status" size="small" style="width: 150px" @change="loadInvoices">
-            <el-option label="全部" value="" />
-            <el-option v-for="s in statuses" :key="s" :label="s" :value="s" />
+      <div class="panel-head">
+        <div class="step-head">
+          <span class="step-no">01</span>
+          <div>
+            <h3 class="panel-title">发票三单匹配</h3>
+            <p class="panel-sub">采购行、收货记录与发票行逐行比对，阈值由确定性代码判定。</p>
+          </div>
+        </div>
+        <div class="head-actions">
+          <el-select v-model="status" size="small" style="width: 140px"
+                     placeholder="全部状态" @change="loadInvoices">
+            <el-option label="全部状态" value="" />
+            <el-option v-for="s in statuses" :key="s" :label="statusLabel(s)" :value="s" />
           </el-select>
           <el-button size="small" :loading="loadingInvoices" @click="loadInvoices">刷新</el-button>
+          <el-button type="primary" size="small" @click="openRegister">登记发票</el-button>
         </div>
-        <el-button type="primary" size="small" @click="openRegister">登记发票</el-button>
+      </div>
+
+      <div class="metric-grid">
+        <div class="metric">
+          <span class="metric-label">发票总数</span>
+          <strong class="metric-value">{{ invoiceSummary.total }}</strong>
+          <span class="metric-note">当前筛选范围</span>
+        </div>
+        <div class="metric success">
+          <span class="metric-label">已匹配</span>
+          <strong class="metric-value">{{ invoiceSummary.matched }}</strong>
+          <span class="metric-note">可直接放行</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">价差</span>
+          <strong class="metric-value">{{ invoiceSummary.variance }}</strong>
+          <span class="metric-note">需复核后放行</span>
+        </div>
+        <div class="metric danger">
+          <span class="metric-label">异常发票</span>
+          <strong class="metric-value">{{ invoiceSummary.exception }}</strong>
+          <span class="metric-note">价税合计 {{ money(invoiceSummary.amount) }}</span>
+        </div>
       </div>
 
       <el-table v-loading="loadingInvoices" :data="invoices" size="small" border
                 highlight-current-row row-key="id" max-height="360"
                 @row-click="onRowClick">
-        <el-table-column prop="invoiceNo" label="发票号" width="140" />
+        <el-table-column prop="invoiceNo" label="发票号" width="220"
+                         show-overflow-tooltip />
         <el-table-column prop="supplierName" label="供应商" min-width="140" />
-        <el-table-column prop="poNo" label="采购订单" width="140" />
+        <el-table-column prop="poNo" label="采购订单" width="150"
+                         show-overflow-tooltip />
         <el-table-column prop="invoiceDate" label="开票日期" width="110" />
         <el-table-column label="价税合计" width="120" align="right">
           <template #default="{ row }">{{ money(row.amountTotal) }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="110">
           <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" size="small">{{ row.status }}</el-tag>
+            <el-tag :type="statusTagType(row.status)" size="small">
+              {{ statusLabel(row.status) }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="匹配统计" min-width="170">
+        <el-table-column label="匹配统计" min-width="190">
           <template #default="{ row }">{{ matchText(row) }}</template>
         </el-table-column>
       </el-table>
-      <p v-if="!loadingInvoices && !invoices.length" class="empty">没有应付发票</p>
+      <div v-if="!loadingInvoices && !invoices.length" class="empty-state">没有应付发票</div>
     </section>
 
-    <section v-if="detail" v-loading="loadingDetail" class="panel">
-      <div class="row">
-        <h3>发票详情 · {{ detail.head.invoiceNo }}</h3>
-        <div class="left">
-          <el-tag :type="statusTagType(detail.head.status)">{{ detail.head.status }}</el-tag>
+    <section v-if="detail" v-loading="loadingDetail" class="panel detail-panel">
+      <div class="panel-head">
+        <div class="step-head">
+          <span class="step-no">02</span>
+          <div>
+            <h3 class="panel-title">发票详情 · {{ detail.head.invoiceNo }}</h3>
+            <p class="panel-sub">差异行会高亮；异常发票放行必须填写理由。</p>
+          </div>
+        </div>
+        <div class="head-actions">
+          <el-tag :type="statusTagType(detail.head.status)">
+            {{ statusLabel(detail.head.status) }}
+          </el-tag>
           <el-button type="primary" size="small" :loading="approving"
                      :disabled="!canApprove" @click="approve">放行</el-button>
         </div>
@@ -85,7 +128,9 @@
         </el-table-column>
         <el-table-column label="匹配状态" width="130">
           <template #default="{ row }">
-            <el-tag :type="lineTagType(row.matchStatus)" size="small">{{ row.matchStatus }}</el-tag>
+            <el-tag :type="lineTagType(row.matchStatus)" size="small">
+              {{ lineStatusLabel(row.matchStatus) }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="matchReason" label="原因" min-width="180">
@@ -95,9 +140,15 @@
     </section>
 
     <section class="panel">
-      <div class="row">
-        <h3>暂估应付</h3>
-        <div class="left">
+      <div class="panel-head">
+        <div class="step-head">
+          <span class="step-no">03</span>
+          <div>
+            <h3 class="panel-title">暂估应付</h3>
+            <p class="panel-sub">已收货未开票的采购行按期间生成暂估，结算后不再重复。</p>
+          </div>
+        </div>
+        <div class="head-actions">
           <el-date-picker v-model="period" type="month" size="small"
                           value-format="YYYY-MM" placeholder="期间"
                           style="width: 140px" @change="loadAccruals" />
@@ -109,6 +160,29 @@
 
       <el-alert v-if="generateSummary" type="success" :closable="false"
                 :title="summaryText" />
+
+      <div class="metric-grid">
+        <div class="metric">
+          <span class="metric-label">暂估条数</span>
+          <strong class="metric-value">{{ accrualSummary.total }}</strong>
+          <span class="metric-note">当前期间</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">未结算</span>
+          <strong class="metric-value">{{ accrualSummary.open }}</strong>
+          <span class="metric-note">等待发票</span>
+        </div>
+        <div class="metric success">
+          <span class="metric-label">已结算</span>
+          <strong class="metric-value">{{ accrualSummary.settled }}</strong>
+          <span class="metric-note">已完成匹配</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">暂估金额</span>
+          <strong class="metric-value">{{ money(accrualSummary.amount) }}</strong>
+          <span class="metric-note">合计</span>
+        </div>
+      </div>
 
       <el-table v-loading="loadingAccruals" :data="accruals" size="small" border max-height="300">
         <el-table-column prop="period" label="期间" width="100" />
@@ -129,7 +203,7 @@
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
             <el-tag :type="row.status === 'SETTLED' ? 'success' : 'warning'" size="small">
-              {{ row.status }}
+              {{ row.status === 'SETTLED' ? '已结算' : '未结算' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -137,7 +211,7 @@
           <template #default="{ row }">{{ row.settledInvoiceNo || '—' }}</template>
         </el-table-column>
       </el-table>
-      <p v-if="!loadingAccruals && !accruals.length" class="empty">没有暂估记录</p>
+      <div v-if="!loadingAccruals && !accruals.length" class="empty-state">没有暂估记录</div>
     </section>
 
     <el-dialog v-model="registerVisible" title="登记应付发票" width="760px">
@@ -170,7 +244,7 @@
       </el-form>
 
       <div class="lines">
-        <div class="row">
+        <div class="line-head">
           <h4>明细行</h4>
           <el-button size="small" @click="addLine">新增行</el-button>
         </div>
@@ -247,6 +321,27 @@ const registerVisible = ref(false);
 const submitting = ref(false);
 const formRef = ref(null);
 
+const invoiceSummary = computed(() => {
+  const rows = invoices.value || [];
+  return {
+    total: rows.length,
+    matched: rows.filter((row) => row.status === 'MATCHED').length,
+    variance: rows.filter((row) => row.status === 'VARIANCE').length,
+    exception: rows.filter((row) => row.status === 'EXCEPTION').length,
+    amount: rows.reduce((sum, row) => sum + Number(row.amountTotal || 0), 0)
+  };
+});
+
+const accrualSummary = computed(() => {
+  const rows = accruals.value || [];
+  return {
+    total: rows.length,
+    open: rows.filter((row) => row.status === 'OPEN').length,
+    settled: rows.filter((row) => row.status === 'SETTLED').length,
+    amount: rows.reduce((sum, row) => sum + Number(row.amount || 0), 0)
+  };
+});
+
 function blankLine() {
   return { poLineId: null, materialId: null, qty: 1, unitPrice: 0 };
 }
@@ -303,6 +398,23 @@ function num(value) {
 function pct(value) {
   if (value == null || value === '') return '—';
   return `${Number(value).toFixed(2)}%`;
+}
+
+function statusLabel(s) {
+  if (s === 'MATCHED') return '已匹配';
+  if (s === 'VARIANCE') return '有价差';
+  if (s === 'EXCEPTION') return '异常';
+  if (s === 'APPROVED') return '已放行';
+  return s || '—';
+}
+
+function lineStatusLabel(s) {
+  if (s === 'MATCHED') return '已匹配';
+  if (s === 'PRICE_VARIANCE') return '价格差异';
+  if (s === 'NO_PO_LINE') return '缺采购行';
+  if (s === 'NO_RECEIPT') return '缺收货';
+  if (s === 'QTY_OVER') return '数量超收';
+  return s || '—';
 }
 
 function statusTagType(s) {
@@ -494,15 +606,66 @@ async function generateAccruals() {
 </script>
 
 <style scoped>
-.ap { height: 100%; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-.panel { border: 1px solid #eee; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.panel h3 { margin: 0; font-size: 15px; }
-.row { display: flex; justify-content: space-between; align-items: center; }
-.left { display: flex; align-items: center; gap: 12px; }
-.lines { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.lines h4 { margin: 0; font-size: 14px; }
-.hint { font-size: 12px; color: #888; margin-left: 8px; }
-.empty { color: #888; font-size: 13px; margin: 0; }
-:deep(.row-warning) { background: #fdf6ec; }
-:deep(.row-danger) { background: #fef0f0; }
+.ap {
+  height: 100%;
+  overflow: auto;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.detail-panel {
+  animation: rise-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.line-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.line-head h4 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.hint {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+:deep(.row-warning) {
+  background: rgba(168, 115, 31, 0.08);
+}
+
+:deep(.row-danger) {
+  background: rgba(163, 58, 43, 0.075);
+}
+
+@media (max-width: 900px) {
+  .ap {
+    padding: 20px 18px 40px;
+  }
+
+  .panel-head {
+    flex-direction: column;
+  }
+
+  .head-actions {
+    justify-content: flex-start;
+  }
+}
 </style>

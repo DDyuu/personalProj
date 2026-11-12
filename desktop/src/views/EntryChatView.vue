@@ -1,25 +1,59 @@
 <template>
   <div class="entry-chat">
-    <main ref="scrollBox" class="body">
+    <main ref="scrollBox" class="entry-body">
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
 
-      <div v-if="!messages.length" class="intro">
-        <h3>对话式单据录入</h3>
-        <p>
+      <section v-if="!messages.length" class="intro">
+        <div class="intro-top">
+          <p class="kicker">Identify, ask, confirm</p>
+          <span class="intro-badge">HUMAN IN THE LOOP</span>
+        </div>
+        <h2>先识别，再追问，<br />最后由你确认。</h2>
+        <p class="intro-lead">
           上传或粘贴送货单，我会先识别字段，再逐项追问缺失或歧义信息；
           补全后生成待确认草稿，只有你点击确认才会写入业务数据。
         </p>
-      </div>
+        <div class="flow">
+          <span>识别</span><i></i>
+          <span>追问</span><i></i>
+          <span>草稿</span><i></i>
+          <span>确认</span>
+        </div>
+      </section>
 
       <div v-for="(message, index) in messages" :key="index"
            class="msg" :class="message.role">
-        <div class="bubble">
-          <div class="text">{{ message.text }}</div>
+        <span class="msg-avatar">{{ message.role === 'user' ? '你' : 'AI' }}</span>
+        <div class="bubble-wrap">
+          <span class="msg-role">
+            {{ message.role === 'user' ? '你' : '录入助手 · 待确认' }}
+          </span>
+          <div class="bubble">
+            <div class="text">{{ message.text }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="loading" class="msg assistant">
+        <span class="msg-avatar">AI</span>
+        <div class="bubble-wrap">
+          <span class="msg-role">录入助手 · 待确认</span>
+          <div class="bubble thinking">
+            <span></span><span></span><span></span>
+            正在识别与校验
+          </div>
         </div>
       </div>
 
       <section v-if="questions.length" class="question-card">
-        <h4>待确认信息</h4>
+        <div class="card-head">
+          <div>
+            <p class="kicker">Missing fields</p>
+            <h4>待确认信息</h4>
+          </div>
+          <span class="card-count">{{ questions.length }} 项</span>
+        </div>
+
         <div v-for="question in questions" :key="question.id" class="question">
           <label>{{ question.prompt }}</label>
           <el-input v-if="question.kind === 'text'"
@@ -38,11 +72,12 @@
           </div>
           <el-select v-else-if="question.kind === 'select'"
                      v-model="answers[question.id]" filterable
-                     placeholder="请选择" style="width: 360px">
+                     placeholder="请选择" style="width: min(360px, 100%)">
             <el-option v-for="option in question.options || []" :key="option.value"
                        :label="option.label" :value="option.value" />
           </el-select>
         </div>
+
         <div>
           <el-button type="primary" :loading="loading" @click="submitAnswers">
             提交信息
@@ -51,10 +86,16 @@
       </section>
 
       <section v-if="draft" class="draft-card">
-        <div class="draft-head">
-          <h4>草稿预览</h4>
-          <el-tag v-if="actionId" type="warning" size="small">待确认动作 #{{ actionId }}</el-tag>
+        <div class="card-head">
+          <div>
+            <p class="kicker">Draft preview</p>
+            <h4>草稿预览</h4>
+          </div>
+          <el-tag v-if="actionId" type="warning" size="small">
+            待确认动作 #{{ actionId }}
+          </el-tag>
         </div>
+
         <el-descriptions :column="4" border size="small">
           <el-descriptions-item label="采购单">{{ draft.poNo }}</el-descriptions-item>
           <el-descriptions-item label="供应商">{{ draft.supplierName }}</el-descriptions-item>
@@ -105,7 +146,7 @@
     </main>
 
     <footer class="composer">
-      <div class="source-row">
+      <div class="composer-inner">
         <el-upload ref="uploadRef" action="#" :auto-upload="false"
                    :show-file-list="false" :on-change="onFileChange"
                    accept=".txt,.md,.csv,.pdf,.png,.jpg,.jpeg">
@@ -117,6 +158,7 @@
         <el-button type="primary" :loading="loading" @click="startPasted">开始识别</el-button>
         <el-button v-if="messages.length" @click="reset">重新开始</el-button>
       </div>
+      <p class="composer-hint">抽取结果仅生成待确认草稿 · 写操作始终由人确认</p>
     </footer>
   </div>
 </template>
@@ -407,26 +449,305 @@ async function scrollToBottom() {
 </script>
 
 <style scoped>
-.entry-chat { display: flex; flex-direction: column; height: 100%; }
-.body { flex: 1; min-height: 0; overflow: auto; padding: 20px; display: flex;
-        flex-direction: column; gap: 12px; }
-.intro h3 { margin: 0 0 8px; font-size: 16px; }
-.intro p { margin: 0; color: #666; font-size: 13px; line-height: 1.7; max-width: 760px; }
-.msg { display: flex; }
-.msg.user { justify-content: flex-end; }
-.msg.assistant { justify-content: flex-start; }
-.bubble { max-width: 76%; padding: 10px 14px; border-radius: 10px;
-          background: #f5f6f8; font-size: 14px; line-height: 1.7; }
-.msg.user .bubble { background: #e8f3ff; }
-.text { white-space: pre-wrap; word-break: break-word; }
-.question-card, .draft-card { border: 1px solid #eee; border-radius: 8px;
-                              padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-.question-card h4, .draft-card h4 { margin: 0; font-size: 15px; }
-.question { display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
-.question label { font-size: 13px; color: #444; }
-.date-row { display: flex; align-items: center; gap: 12px; }
-.draft-head { display: flex; justify-content: space-between; align-items: center; }
-.draft-actions { display: flex; gap: 12px; }
-.composer { border-top: 1px solid #eee; padding: 12px 20px; }
-.source-row { display: flex; gap: 12px; align-items: flex-start; }
+.entry-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.entry-body {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 30px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+}
+
+.intro {
+  position: relative;
+  padding: 30px 32px 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(620px 320px at 92% -18%, rgba(177, 90, 42, 0.12), transparent 62%),
+    linear-gradient(135deg, rgba(255, 253, 248, 0.96), rgba(247, 242, 232, 0.9));
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.intro::after {
+  content: "02";
+  position: absolute;
+  right: 18px;
+  bottom: -58px;
+  color: rgba(177, 90, 42, 0.055);
+  font-family: var(--font-display);
+  font-size: 190px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.intro-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.intro-badge {
+  padding: 5px 9px;
+  border: 1px solid rgba(63, 107, 79, 0.24);
+  border-radius: 999px;
+  background: rgba(63, 107, 79, 0.08);
+  color: var(--success);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.intro h2 {
+  position: relative;
+  z-index: 1;
+  margin: 14px 0 0;
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.14;
+}
+
+.intro-lead {
+  position: relative;
+  z-index: 1;
+  max-width: 640px;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.85;
+}
+
+.flow {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+
+.flow i {
+  width: 22px;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.msg.user {
+  flex-direction: row-reverse;
+}
+
+.msg-avatar {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  margin-top: 18px;
+  border-radius: 50%;
+  background: var(--ink-800);
+  color: #f4e9da;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.msg.user .msg-avatar {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.bubble-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: min(76%, 780px);
+}
+
+.msg.user .bubble-wrap {
+  align-items: flex-end;
+}
+
+.msg-role {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.bubble {
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: 4px 14px 14px 14px;
+  background: rgba(255, 253, 248, 0.88);
+  box-shadow: var(--shadow-sm);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+
+.msg.user .bubble {
+  border-color: rgba(177, 90, 42, 0.24);
+  border-radius: 14px 4px 14px 14px;
+  background: var(--accent-soft);
+}
+
+.text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+
+.thinking span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: soft-pulse 1.2s ease-in-out infinite;
+}
+
+.thinking span:nth-child(2) { animation-delay: 0.15s; }
+.thinking span:nth-child(3) { animation-delay: 0.3s; margin-right: 6px; }
+
+.question-card,
+.draft-card {
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 253, 248, 0.82);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.draft-card {
+  border-color: rgba(177, 90, 42, 0.22);
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.card-head h4 {
+  margin: 6px 0 0;
+  font-size: 19px;
+}
+
+.card-count {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+
+.question label {
+  color: var(--text-soft);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.date-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.draft-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.composer {
+  padding: 14px 30px 12px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(241, 237, 228, 0.5), var(--paper));
+}
+
+.composer-inner {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.composer-hint {
+  max-width: 1120px;
+  margin: 8px auto 0;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .entry-body {
+    padding: 20px 18px 16px;
+  }
+
+  .intro {
+    padding: 24px 20px 20px;
+  }
+
+  .bubble-wrap {
+    max-width: calc(100% - 42px);
+  }
+
+  .composer {
+    padding: 12px 18px 10px;
+  }
+
+  .composer-inner {
+    flex-wrap: wrap;
+  }
+
+  .composer-inner :deep(.el-input) {
+    min-width: 100%;
+    order: 3;
+  }
+}
 </style>
