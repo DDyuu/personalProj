@@ -86,5 +86,6 @@ class AgentChatControllerTest {
                 .andExpect(content().string("{\"sql\":\"SELECT 1\"}"));
 
         verify(agentAuditService).startRun(any(), eq(7L), eq("interactive"));
+        verify(agentAuditService).finishRun(any(), eq("success"));
     }
 }

@@ -67,6 +67,13 @@ def _history(request: AssistantRequest) -> list[dict]:
     return kept
 
 
+def _safe_finish(audit: AuditClient, run_id: str, status: str) -> None:
+    try:
+        audit.finish_run(run_id, status)
+    except Exception:  # noqa: BLE001
+        logger.warning("助手审计 finish_run 失败", exc_info=True)
+
+
 @router.post("/assistant/chat", response_model=AssistantResponse)
 def assistant_chat(
     request: AssistantRequest,
@@ -96,10 +103,12 @@ def assistant_chat(
     if model is None:
         raise HTTPException(status_code=503, detail="未配置模型，无法使用采购助手")
 
-    # Java BFF 会先生成 run_id 并 startRun；直连调试时由本服务补建。
-    if request.run_id is None:
-        AuditClient(settings.erp_base_url, settings.erp_internal_token).start_run(
-            run_id, request.user_id, mode="interactive")
+    # Java BFF 会先生成 run_id 并 startRun，也由它负责 finishRun；
+    # 直连调试时由本服务补建并收尾。
+    started_here = request.run_id is None
+    audit = AuditClient(settings.erp_base_url, settings.erp_internal_token)
+    if started_here:
+        audit.start_run(run_id, request.user_id, mode="interactive")
 
     try:
         outcome = run_assistant(
@@ -111,8 +120,14 @@ def assistant_chat(
             model=model,
         )
     except Exception as exc:  # noqa: BLE001
+        if started_here:
+            _safe_finish(audit, run_id, "failed")
         logger.exception("采购助手执行失败")
         raise HTTPException(status_code=422, detail=f"助手执行失败: {exc}") from exc
+
+    if started_here:
+        _safe_finish(audit, run_id,
+                     "success" if outcome["status"] == "ok" else "failed")
 
     if outcome["status"] == "timeout":
         raise HTTPException(status_code=504, detail=outcome.get("error") or "助手响应超时")

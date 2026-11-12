@@ -258,7 +258,7 @@ class TrackTools:
                 run_id, self._user_id or 0, self._seq,
                 tool_name, args,
                 int((time.monotonic() - started) * 1000),
-                ok, mode="track",
+                ok, mode="interactive",
             )
         except Exception:
             logger.warning("TrackTools 审计 tool_call 失败", exc_info=True)

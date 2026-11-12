@@ -94,6 +94,7 @@ class AgentAssistantControllerTest {
         assertThat(payload.getValue().get("history")).isNotNull();
 
         verify(agentAuditService).startRun(any(), eq(7L), eq("interactive"));
+        verify(agentAuditService).finishRun(any(), eq("success"));
         verify(agentAuditService, never()).recordToolCall(any(), any(Integer.class),
                 anyString(), any(), any(Integer.class), any(Boolean.class));
     }
@@ -127,5 +128,7 @@ class AgentAssistantControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\"PO-1 到货了吗\"}"))
                 .andExpect(status().isUnprocessableEntity());
+
+        verify(agentAuditService).finishRun(any(), eq("failed"));
     }
 }

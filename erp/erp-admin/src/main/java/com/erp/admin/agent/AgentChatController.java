@@ -5,6 +5,8 @@ import com.erp.admin.security.LoginUser;
 import com.erp.admin.security.UserMapper;
 import com.erp.agent.audit.AgentAuditService;
 import com.erp.agent.audit.RunContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -21,6 +23,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/agent")
 public class AgentChatController {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentChatController.class);
 
     private final AgentChatClient agentChatClient;
     private final DataScopeResolver dataScopeResolver;
@@ -69,13 +73,23 @@ public class AgentChatController {
                     new RunContext(runId, userId, "interactive"),
                     1, "query_semantic", Map.of("question", request.question()),
                     (int) (System.currentTimeMillis() - started), true);
+            finish(runId, "success");
             return response;
         } catch (RuntimeException e) {
             auditService.recordToolCall(
                     new RunContext(runId, userId, "interactive"),
                     1, "query_semantic", Map.of("question", request.question()),
                     (int) (System.currentTimeMillis() - started), false);
+            finish(runId, "failed");
             throw e;
+        }
+    }
+
+    private void finish(UUID runId, String status) {
+        try {
+            auditService.finishRun(runId, status);
+        } catch (RuntimeException e) {
+            log.warn("审计 finishRun 失败 runId={} status={}", runId, status, e);
         }
     }
 }

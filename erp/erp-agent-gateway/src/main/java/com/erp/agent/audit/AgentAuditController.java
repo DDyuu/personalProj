@@ -36,6 +36,9 @@ public class AgentAuditController {
     public record StartRunRequest(UUID runId, Long userId, String mode) {
     }
 
+    public record FinishRunRequest(UUID runId, String status) {
+    }
+
     public record ToolCallRequest(UUID runId,
                                   Long userId,
                                   String mode,
@@ -52,6 +55,14 @@ public class AgentAuditController {
                          @RequestBody StartRunRequest request) {
         requireToken(token);
         auditService.startRun(request.runId(), request.userId(), request.mode());
+    }
+
+    @PostMapping("/runs/finish")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void finishRun(@RequestHeader("X-ERP-Internal-Token") String token,
+                          @RequestBody FinishRunRequest request) {
+        requireToken(token);
+        auditService.finishRun(request.runId(), request.status());
     }
 
     @PostMapping("/tool-calls")

@@ -43,9 +43,18 @@ class EntryService:
         self._today = today
 
     def extract(self, command: ExtractCommand) -> dict:
-        document = extract_text(command.file_name, command.content_type, command.content_b64)
         run_id = str(uuid.uuid4())
         self._safe_start(run_id, command)
+        try:
+            result = self._extract(command, run_id)
+        except Exception:
+            self._safe_finish(run_id, "failed", command)
+            raise
+        self._safe_finish(run_id, "success", command)
+        return result
+
+    def _extract(self, command: ExtractCommand, run_id: str) -> dict:
+        document = extract_text(command.file_name, command.content_type, command.content_b64)
 
         started = time.monotonic()
         try:
@@ -92,6 +101,13 @@ class EntryService:
             self._audit.start_run(run_id, command.user_id, mode=command.mode)
         except Exception:
             logger.warning("单据录入审计 start_run 失败", exc_info=True)
+
+    def _safe_finish(self, run_id: str, status: str,
+                     command: ExtractCommand) -> None:
+        try:
+            self._audit.finish_run(run_id, status)
+        except Exception:
+            logger.warning("单据录入审计 finish_run 失败", exc_info=True)
 
     def _safe_call(self, run_id: str, command: ExtractCommand, seq: int, tool: str,
                    args: dict, started: float, ok: bool) -> None:

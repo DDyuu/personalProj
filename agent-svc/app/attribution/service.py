@@ -58,15 +58,20 @@ class AttributionService:
             return True  # 无命中也算处理完成（ack）
         run_id = str(envelope.event_id)
         self._start_run(run_id)
-        for hit in hits:
-            try:
-                self._process_hit(run_id, envelope, hit)
-            except Exception:
-                # 单个命中失败：抛出让 make_handler requeue，
-                # 重投时已落库的命中会被 already_reported 跳过。
-                log.exception("attribution failed for %s/%s",
-                              envelope.event_id, hit.rule_code)
-                raise
+        try:
+            for hit in hits:
+                try:
+                    self._process_hit(run_id, envelope, hit)
+                except Exception:
+                    # 单个命中失败：抛出让 make_handler requeue，
+                    # 重投时已落库的命中会被 already_reported 跳过。
+                    log.exception("attribution failed for %s/%s",
+                                  envelope.event_id, hit.rule_code)
+                    raise
+        except Exception:
+            self._finish_run(run_id, "failed")
+            raise
+        self._finish_run(run_id, "success")
         return True
 
     def _start_run(self, run_id: str) -> None:
@@ -74,6 +79,12 @@ class AttributionService:
             self._audit.start_run(run_id, 0, mode="scheduled")
         except Exception:
             log.warning("audit start_run failed for %s", run_id)  # 审计尽力而为
+
+    def _finish_run(self, run_id: str, status: str) -> None:
+        try:
+            self._audit.finish_run(run_id, status)
+        except Exception:
+            log.warning("audit finish_run failed for %s", run_id)
 
     def already_reported(self, event_id: str, rule_code: str,
                          aggregate_id: str) -> bool:

@@ -99,10 +99,14 @@ class FakeTrackToolsNoDB(TrackTools):
 class FakeAuditClient:
     def __init__(self) -> None:
         self.start_calls = []
+        self.finish_calls = []
         self.tool_calls = []
 
     def start_run(self, run_id: str, user_id: int, mode: str = "interactive") -> None:
         self.start_calls.append({"run_id": run_id, "user_id": user_id, "mode": mode})
+
+    def finish_run(self, run_id: str, status: str = "success") -> None:
+        self.finish_calls.append({"run_id": run_id, "status": status})
 
     def tool_call(self, run_id: str, user_id: int, seq: int, tool_name: str,
                   args: dict, duration_ms: int, ok: bool,
@@ -146,7 +150,8 @@ def test_normal_tracking():
     assert len(report["tool_call_history"]) == 2
     # 审计 start_run 被调用
     assert len(fake_audit.start_calls) == 1
-    assert fake_audit.start_calls[0]["mode"] == "track"
+    assert fake_audit.start_calls[0]["mode"] == "interactive"
+    assert fake_audit.finish_calls[0]["status"] == "success"
     assert fake_audit.start_calls[0]["user_id"] == 42
 
 

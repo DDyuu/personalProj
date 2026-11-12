@@ -8,6 +8,8 @@ public interface AgentAuditRepository {
 
     void insertRun(UUID runId, Long userId, String mode);
 
+    void finishRun(UUID runId, String status);
+
     void insertToolCall(ToolCallRecord record);
 
     long insertAction(UUID runId, String actionType, String payloadJson);

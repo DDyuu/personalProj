@@ -9,6 +9,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -18,6 +19,8 @@ import java.util.UUID;
 public class AgentAuditService {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final Set<String> FINISH_STATUSES =
+            Set.of("success", "failed", "interrupted");
 
     private final AgentAuditRepository repository;
     private final ToolRiskRegistry riskRegistry;
@@ -33,6 +36,13 @@ public class AgentAuditService {
 
     public void startRun(UUID runId, Long userId, String mode) {
         repository.insertRun(runId, userId, mode);
+    }
+
+    public void finishRun(UUID runId, String status) {
+        if (!FINISH_STATUSES.contains(status)) {
+            throw new IllegalArgumentException("非法 run 状态：" + status);
+        }
+        repository.finishRun(runId, status);
     }
 
     public void recordToolCall(RunContext context,

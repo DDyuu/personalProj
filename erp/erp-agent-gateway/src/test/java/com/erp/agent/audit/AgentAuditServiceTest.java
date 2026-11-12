@@ -15,9 +15,15 @@ class AgentAuditServiceTest {
     static class CapturingRepository implements AgentAuditRepository {
 
         final List<ToolCallRecord> records = new ArrayList<>();
+        final List<String> finishes = new ArrayList<>();
 
         @Override
         public void insertRun(UUID runId, Long userId, String mode) {
+        }
+
+        @Override
+        public void finishRun(UUID runId, String status) {
+            finishes.add(status);
         }
 
         @Override
@@ -34,6 +40,25 @@ class AgentAuditServiceTest {
         public List<Map<String, Object>> findRuns(Long userId, int limit) {
             return List.of();
         }
+    }
+
+    @Test
+    void shouldFinishRunWithAllowedStatus() {
+        CapturingRepository repo = new CapturingRepository();
+        AgentAuditService service = new AgentAuditService(repo);
+
+        service.finishRun(UUID.randomUUID(), "success");
+
+        assertThat(repo.finishes).containsExactly("success");
+    }
+
+    @Test
+    void shouldRejectIllegalFinishStatus() {
+        AgentAuditService service = new AgentAuditService(new CapturingRepository());
+
+        assertThatThrownBy(() -> service.finishRun(UUID.randomUUID(), "running"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("非法 run 状态");
     }
 
     @Test

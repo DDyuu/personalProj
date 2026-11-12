@@ -18,6 +18,10 @@ class AuditClient:
         self._post("/internal/agent/runs",
                    {"runId": run_id, "userId": user_id, "mode": mode})
 
+    def finish_run(self, run_id: str, status: str = "success") -> None:
+        self._post("/internal/agent/runs/finish",
+                   {"runId": run_id, "status": status})
+
     def tool_call(self, run_id: str, user_id: int, seq: int, tool_name: str,
                   args: dict, duration_ms: int, ok: bool,
                   mode: str = "interactive") -> None:

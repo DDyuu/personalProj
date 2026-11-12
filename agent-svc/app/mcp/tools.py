@@ -80,8 +80,10 @@ def _record(tool_name: str, args: dict, fn: Callable[[str], dict],
         result = fn(run_id)
     except Exception:
         _safe_tool_call(client, run_id, principal, tool_name, args, started, False)
+        _safe_finish(client, run_id, False)
         raise
     _safe_tool_call(client, run_id, principal, tool_name, args, started, True)
+    _safe_finish(client, run_id, True)
     return result
 
 
@@ -92,6 +94,13 @@ def _safe_tool_call(client: AuditClient, run_id: str, principal: Principal,
                          int((time.monotonic() - started) * 1000), ok, mode="mcp")
     except Exception:
         logger.warning("MCP 审计 tool_call 失败", exc_info=True)
+
+
+def _safe_finish(client: AuditClient, run_id: str, ok: bool) -> None:
+    try:
+        client.finish_run(run_id, "success" if ok else "failed")
+    except Exception:
+        logger.warning("MCP 审计 finish_run 失败", exc_info=True)
 
 
 def _read(principal: Principal, view: str, filters: list[dict], columns: list[str] | None,

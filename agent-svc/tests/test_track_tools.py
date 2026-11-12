@@ -183,7 +183,7 @@ def test_audit_client_receives_call_on_success():
     assert last["user_id"] == 42
     assert last["tool_name"] == "get_purchase_order"
     assert last["ok"] is True
-    assert last["mode"] == "track"
+    assert last["mode"] == "interactive"
     assert "duration_ms" in last and last["duration_ms"] >= 0
 
 

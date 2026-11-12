@@ -37,7 +37,7 @@ def _build_track_service(user_id: int | None) -> TrackService:
         user_id=user_id,
     )
     return TrackService(llm=llm, tools=tools, audit=audit,
-                        max_steps=10, total_timeout=30.0)
+                        max_steps=10, total_timeout=60.0)
 
 
 @router.post("/track")

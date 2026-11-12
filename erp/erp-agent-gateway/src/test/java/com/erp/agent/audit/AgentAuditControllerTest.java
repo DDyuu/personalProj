@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -64,6 +65,18 @@ class AgentAuditControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"runId\":\"" + UUID.randomUUID() + "\",\"userId\":1,\"mode\":\"interactive\"}"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void shouldForwardFinishRun() throws Exception {
+        mockMvc.perform(post("/internal/agent/runs/finish")
+                        .header("X-ERP-Internal-Token", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"runId\":\"" + UUID.randomUUID()
+                                + "\",\"status\":\"success\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(auditService).finishRun(any(), eq("success"));
     }
 
     @Test

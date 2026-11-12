@@ -23,6 +23,15 @@ public class JdbcAgentAuditRepository implements AgentAuditRepository {
     }
 
     @Override
+    public void finishRun(UUID runId, String status) {
+        jdbc.update("""
+                UPDATE erp.agent_run
+                SET status = ?, ended_at = now()
+                WHERE run_id = ?::uuid
+                """, status, runId.toString());
+    }
+
+    @Override
     public void insertToolCall(ToolCallRecord r) {
         jdbc.update("""
                 INSERT INTO erp.agent_tool_call

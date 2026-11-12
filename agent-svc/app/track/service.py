@@ -169,16 +169,24 @@ class TrackService:
         }
 
         # 4. 启动子图 + 超时保护
-        final_state = self._invoke_with_timeout(state)
+        try:
+            final_state = self._invoke_with_timeout(state)
+            report = self._to_report(final_state, target)
+        except Exception:
+            self._audit_finish(run_id, "failed")
+            raise
 
         # 5. 组装报告 dict
-        return self._to_report(final_state, target)
+        self._audit_finish(
+            run_id, "success" if report.get("status") == "traced" else "interrupted")
+        return report
 
     # ---------- 内部 helper ----------
 
     def _ambiguous_report(self, target: dict, run_id: str, user_id: int | None) -> dict:
         candidates = target.get("candidates") or []
         self._audit_start(run_id, user_id, "ambiguous")
+        self._audit_finish(run_id, "success")
         return {
             "run_id": run_id,
             "status": "ambiguous",
@@ -196,9 +204,19 @@ class TrackService:
         if self._audit is None:
             return
         try:
-            self._audit.start_run(run_id, user_id or 0, mode="track")
+            # agent_run.mode 只允许 interactive/scheduled/mcp；
+            # 追踪是用户发起的交互式请求，用 interactive 而不是自造的 track。
+            self._audit.start_run(run_id, user_id or 0, mode="interactive")
         except Exception as exc:
             logger.warning("审计 start_run 失败: %s", exc)
+
+    def _audit_finish(self, run_id: str, status: str) -> None:
+        if self._audit is None:
+            return
+        try:
+            self._audit.finish_run(run_id, status)
+        except Exception as exc:
+            logger.warning("审计 finish_run 失败: %s", exc)
 
     def _invoke_with_timeout(self, state: TrackState) -> TrackState:
         """调用 LangGraph，超时则返回 partial 兜底 state。"""

@@ -4,6 +4,8 @@ import com.erp.admin.security.DataScopeResolver;
 import com.erp.admin.security.LoginUser;
 import com.erp.admin.security.UserMapper;
 import com.erp.agent.audit.AgentAuditService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -29,6 +31,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/agent/assistant")
 public class AgentAssistantController {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentAssistantController.class);
 
     public record ChatMessage(String role, String content) {
     }
@@ -83,17 +87,30 @@ public class AgentAssistantController {
         payload.put("roles", roles);
 
         try {
-            return client.chat(payload);
+            String body = client.chat(payload);
+            finish(runId, "success");
+            return body;
         } catch (ResourceAccessException e) {
+            finish(runId, "failed");
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "agent-svc 连接失败：" + e.getMessage());
         } catch (RestClientResponseException e) {
+            finish(runId, "failed");
             HttpStatus status = e.getStatusCode().value() == 504
                     ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.UNPROCESSABLE_ENTITY;
             throw new ResponseStatusException(status, e.getResponseBodyAsString());
         } catch (RuntimeException e) {
+            finish(runId, "failed");
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "采购助手执行失败：" + e.getMessage());
+        }
+    }
+
+    private void finish(UUID runId, String status) {
+        try {
+            auditService.finishRun(runId, status);
+        } catch (RuntimeException e) {
+            log.warn("审计 finishRun 失败 runId={} status={}", runId, status, e);
         }
     }
 }
