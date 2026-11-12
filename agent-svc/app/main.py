@@ -5,7 +5,7 @@ from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from fastapi import FastAPI
 from starlette.routing import Route
 
-from app.api import assistant, chat, entry, health, track
+from app.api import assistant, chat, entry, health, supplier_risk, track
 from app.config import settings
 from app.kb.mcp_server import build_kb_asgi, kb_mcp
 from app.mcp.server import build_asgi, mcp_lifespan
@@ -25,12 +25,12 @@ async def _backfill_kb_embeddings() -> None:
 def _start_consumer_task():
     if not (settings.mq_host and settings.consumer_enabled):
         return None
-    from app.attribution.service import handle_event
+    from app.supplier_risk.trigger import handle_with_supplier_review
     from app.events.consumer import start_consumer
 
-    # 幂等交给服务层按 (event_id, rule_code, aggregate_id) 判重：
-    # 单个事件可能命中多个物料，事件级判重会让重投时漏掉未处理的命中。
-    return asyncio.create_task(start_consumer(handle_event, is_processed=None))
+    # 先跑原归因，再 best-effort 触发供应商风险复核；复核失败不影响主事件。
+    return asyncio.create_task(
+        start_consumer(handle_with_supplier_review, is_processed=None))
 
 
 @asynccontextmanager
@@ -56,6 +56,7 @@ app.include_router(health.router)
 app.include_router(chat.router)
 app.include_router(assistant.router)
 app.include_router(entry.router)
+app.include_router(supplier_risk.router)
 app.include_router(track.router)
 
 mcp_asgi = build_asgi()

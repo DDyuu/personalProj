@@ -58,6 +58,16 @@ class Settings(BaseSettings):
     assistant_history_turns: int = 6
     assistant_history_max_chars: int = 4000
 
+    # 供应商风险复核
+    supplier_risk_days: int = 180
+    supplier_risk_max_steps: int = 6
+    supplier_on_time_warn: float = 0.8
+    supplier_on_time_critical: float = 0.7
+    supplier_overdue_warn_days: int = 5
+    supplier_overdue_critical_days: int = 15
+    supplier_price_warn_pct: float = 5.0
+    supplier_price_critical_pct: float = 10.0
+
     @property
     def kb_rw_dsn(self) -> str:
         return (

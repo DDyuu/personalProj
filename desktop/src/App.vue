@@ -16,6 +16,8 @@
                    @click="tab = 'track'">业务追踪</el-button>
         <el-button size="small" :type="tab === 'ap' ? 'primary' : ''"
                    @click="tab = 'ap'">应付匹配</el-button>
+        <el-button size="small" :type="tab === 'supplier-risk' ? 'primary' : ''"
+                   @click="tab = 'supplier-risk'">供应商风险</el-button>
       </div>
       <el-button size="small" @click="onLogout">退出</el-button>
     </header>
@@ -26,6 +28,7 @@
       <EntryChatView v-if="tab === 'entry-chat'" :session="session" />
       <TrackView v-if="tab === 'track'" :session="session" />
       <ApView v-if="tab === 'ap'" :session="session" />
+      <SupplierRiskView v-if="tab === 'supplier-risk'" :session="session" />
     </div>
   </div>
 </template>
@@ -39,6 +42,7 @@ import EntryView from './views/EntryView.vue';
 import EntryChatView from './views/EntryChatView.vue';
 import TrackView from './views/TrackView.vue';
 import ApView from './views/ApView.vue';
+import SupplierRiskView from './views/SupplierRiskView.vue';
 import { initBackend } from './api';
 
 const session = ref(null);

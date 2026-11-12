@@ -83,6 +83,22 @@ export async function entryChat(token, body) {
   return requestJson('/api/agent/entry/chat', { method: 'POST', token, body });
 }
 
+export async function listSupplierRisk(token, days = 180) {
+  return requestJson(`/api/agent/supplier-risk/suppliers?days=${days}`, { token });
+}
+
+export async function reviewSupplierRisk(token, supplierCode, periodDays = 180) {
+  return requestJson('/api/agent/supplier-risk/review', {
+    method: 'POST',
+    token,
+    body: { supplierCode, periodDays }
+  });
+}
+
+export async function listSupplierRiskReports(token, limit = 20) {
+  return requestJson(`/api/agent/supplier-risk/reports?limit=${limit}`, { token });
+}
+
 export async function listEntryActions(token, status = 'pending') {
   return requestJson(
     `/api/agent/entry/actions?status=${encodeURIComponent(status)}&limit=50`,
