@@ -7,14 +7,14 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Iterator
 
 import httpx
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import (AIMessage, BaseMessage, HumanMessage,
-                                     SystemMessage, ToolMessage)
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import (AIMessage, AIMessageChunk, BaseMessage,
+                                     HumanMessage, SystemMessage, ToolMessage)
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import Field
 
@@ -88,10 +88,8 @@ class OpenAICompatibleChatModel(BaseChatModel):
             "tool_choice": tool_choice or self.tool_choice,
         })
 
-    def _generate(self, messages: list[BaseMessage],
-                  stop: list[str] | None = None,
-                  run_manager: CallbackManagerForLLMRun | None = None,
-                  **kwargs: Any) -> ChatResult:
+    def _payload(self, messages: list[BaseMessage],
+                 stop: list[str] | None) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": [_to_openai(message) for message in messages],
@@ -103,7 +101,13 @@ class OpenAICompatibleChatModel(BaseChatModel):
                 payload["tool_choice"] = self.tool_choice
         if stop:
             payload["stop"] = stop
+        return payload
 
+    def _generate(self, messages: list[BaseMessage],
+                  stop: list[str] | None = None,
+                  run_manager: CallbackManagerForLLMRun | None = None,
+                  **kwargs: Any) -> ChatResult:
+        payload = self._payload(messages, stop)
         response = httpx.post(
             f"{self.base_url.rstrip('/')}/chat/completions",
             headers={"Authorization": f"Bearer {self.api_key}"},
@@ -131,6 +135,59 @@ class OpenAICompatibleChatModel(BaseChatModel):
         reply = AIMessage(content=_text(message.get("content")),
                           tool_calls=tool_calls)
         return ChatResult(generations=[ChatGeneration(message=reply)])
+
+    def _stream(self, messages: list[BaseMessage],
+                stop: list[str] | None = None,
+                run_manager: CallbackManagerForLLMRun | None = None,
+                **kwargs: Any) -> Iterator[ChatGenerationChunk]:
+        """按 OpenAI SSE 协议流式输出，同时兼容增量 tool_calls。"""
+        payload = self._payload(messages, stop)
+        payload["stream"] = True
+        with httpx.stream(
+            "POST",
+            f"{self.base_url.rstrip('/')}/chat/completions",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json=payload,
+            timeout=self.timeout_seconds,
+        ) as response:
+            response.raise_for_status()
+            data_lines: list[str] = []
+            for line in response.iter_lines():
+                if line == "":
+                    if not data_lines:
+                        continue
+                    data = "\n".join(data_lines)
+                    data_lines = []
+                    if data.strip() == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta") or {}
+                    content = _text(delta.get("content"))
+                    tool_chunks: list[dict[str, Any]] = []
+                    for item in delta.get("tool_calls") or []:
+                        function = item.get("function") or {}
+                        tool_chunks.append({
+                            "name": function.get("name") or "",
+                            "args": function.get("arguments") or "",
+                            "id": item.get("id") or "",
+                            "index": item.get("index", 0),
+                            "type": "tool_call_chunk",
+                        })
+                    if not content and not tool_chunks:
+                        continue
+                    if run_manager and content:
+                        run_manager.on_llm_new_token(content)
+                    yield ChatGenerationChunk(message=AIMessageChunk(
+                        content=content, tool_call_chunks=tool_chunks))
+                    continue
+                if line.startswith("data:"):
+                    data_lines.append(line[5:].strip())
 
 
 def build_chat_model() -> OpenAICompatibleChatModel | None:

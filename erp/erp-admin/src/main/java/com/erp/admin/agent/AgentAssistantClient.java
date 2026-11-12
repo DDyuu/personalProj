@@ -1,10 +1,16 @@
 package com.erp.admin.agent;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
@@ -38,5 +44,40 @@ public class AgentAssistantClient {
                 .body(payload)
                 .retrieve()
                 .body(String.class);
+    }
+
+    /**
+     * 流式转发 agent-svc 的 SSE 响应，不把整个回答读进内存。
+     */
+    public void streamChat(Map<String, Object> payload, OutputStream output) {
+        client.post()
+                .uri("/assistant/chat/stream")
+                .header("X-ERP-Internal-Token", internalToken)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .exchange((request, response) -> {
+                    if (!response.getStatusCode().is2xxSuccessful()) {
+                        throw new IllegalStateException(
+                                "agent-svc 流式响应失败: " + response.getStatusCode());
+                    }
+                    InputStream input = response.getBody();
+                    if (input != null) {
+                        // 按 SSE 行转发，每个空行（事件边界）立即 flush。
+                        // 直接 transferTo 会被 Servlet 缓冲成整块，前端只能等最后才收到。
+                        try (BufferedReader reader = new BufferedReader(
+                                new InputStreamReader(input, StandardCharsets.UTF_8))) {
+                            String line;
+                            while ((line = reader.readLine()) != null) {
+                                output.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                                if (line.isEmpty()) {
+                                    output.flush();
+                                }
+                            }
+                        }
+                    }
+                    output.flush();
+                    return null;
+                });
     }
 }

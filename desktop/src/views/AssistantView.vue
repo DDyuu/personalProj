@@ -32,7 +32,14 @@
             {{ message.role === 'user' ? '你' : '采购助手 · 只读' }}
           </span>
           <div class="bubble">
-            <div class="text">{{ message.content }}</div>
+            <div v-if="message.streaming && !message.content" class="thinking">
+              <span></span><span></span><span></span>
+              {{ message.status || '正在连接模型' }}
+            </div>
+            <MarkdownView v-else-if="message.role === 'assistant'" :content="message.content" />
+            <div v-else class="text">{{ message.content }}</div>
+            <span v-if="message.streaming && message.content" class="stream-cursor"></span>
+            <p v-if="message.status" class="tool-status">{{ message.status }}</p>
 
             <div v-if="message.citations && message.citations.length" class="cites">
               <span class="cites-label">引用</span>
@@ -69,7 +76,7 @@
         </div>
       </div>
 
-      <div v-if="loading" class="msg assistant">
+      <div v-if="loading && !hasStreamingMessage" class="msg assistant">
         <span class="msg-avatar">AI</span>
         <div class="bubble-wrap">
           <span class="msg-role">采购助手 · 只读</span>
@@ -96,8 +103,9 @@
 </template>
 
 <script setup>
-import { nextTick, ref } from 'vue';
-import { assistantChat } from '../api';
+import { computed, nextTick, ref } from 'vue';
+import { assistantChat, assistantChatStream } from '../api';
+import MarkdownView from '../components/MarkdownView.vue';
 
 const props = defineProps({ session: { type: Object, required: true } });
 
@@ -112,6 +120,9 @@ const question = ref('');
 const loading = ref(false);
 const error = ref('');
 const scrollBox = ref(null);
+
+const hasStreamingMessage = computed(() =>
+  messages.value.some((message) => message.streaming));
 
 function buildHistory() {
   return messages.value.slice(-12).map((message) => ({
@@ -136,16 +147,84 @@ async function submit() {
   loading.value = true;
   await scrollToBottom();
 
+  const reply = {
+    role: 'assistant',
+    content: '',
+    citations: [],
+    toolCalls: [],
+    streaming: true,
+    status: '正在连接模型…'
+  };
+  messages.value.push(reply);
+
+  let buffer = '';
+  let flushTimer = null;
+  const flush = () => {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    if (buffer) {
+      reply.content += buffer;
+      buffer = '';
+    }
+  };
+  const enqueue = (chunk) => {
+    buffer += chunk;
+    if (flushTimer) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      flush();
+      scrollToBottom();
+    }, 40);
+  };
+
   try {
-    const data = await assistantChat(props.session.token, text, history);
-    messages.value.push({
-      role: 'assistant',
-      content: data.answer || '（没有生成回答）',
-      citations: data.citations || [],
-      toolCalls: data.tool_calls || []
+    const done = await assistantChatStream(props.session.token, text, history, {
+      onToken: enqueue,
+      onTool: (tool) => {
+        reply.status = tool.status === 'start'
+          ? `正在调用 ${tool.name || '工具'}…`
+          : '正在整理结论…';
+      }
     });
+    flush();
+    if (!done && !reply.content.trim()) {
+      throw new Error('流式响应中断');
+    }
+    if (done) {
+      reply.citations = done.citations || [];
+      reply.toolCalls = done.tool_calls || [];
+      if (!reply.content.trim() && done.answer) {
+        reply.content = done.answer;
+      }
+      if (done.status === 'error' && !reply.content.trim()) {
+        error.value = done.error || '助手执行失败';
+      }
+    }
+    reply.streaming = false;
+    reply.status = '';
+    if (!reply.content.trim()) {
+      reply.content = error.value ? `（${error.value}）` : '（没有生成回答）';
+    }
   } catch (e) {
-    error.value = e.message;
+    flush();
+    reply.streaming = false;
+    reply.status = '';
+    if (!reply.content.trim()) {
+      // 流式通道不可用时回退到原的一次性接口，保证可用性。
+      try {
+        const data = await assistantChat(props.session.token, text, history);
+        reply.content = data.answer || '（没有生成回答）';
+        reply.citations = data.citations || [];
+        reply.toolCalls = data.tool_calls || [];
+      } catch (fallbackError) {
+        error.value = fallbackError.message;
+        messages.value = messages.value.filter((message) => message !== reply);
+      }
+    } else {
+      error.value = e.message;
+    }
   } finally {
     loading.value = false;
     await scrollToBottom();
@@ -179,10 +258,11 @@ async function scrollToBottom() {
   max-width: 1180px;
   margin: 0 auto;
   padding: 28px 30px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
   overflow: auto;
+}
+
+.assistant-body > * + * {
+  margin-top: 18px;
 }
 
 .intro {
@@ -343,6 +423,28 @@ async function scrollToBottom() {
   align-items: center;
   gap: 5px;
   color: var(--muted);
+}
+
+.tool-status {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.stream-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  vertical-align: text-bottom;
+  animation: blink-cursor 0.9s steps(1) infinite;
+}
+
+@keyframes blink-cursor {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
 }
 
 .thinking span {

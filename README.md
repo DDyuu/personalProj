@@ -11,14 +11,14 @@
 3. **列级敏感白名单**：`meta.column_catalog.is_sensitive` 标记敏感列（如金额类），语义目录与 MCP 资源在向模型暴露结构前就剔除敏感列，工具返回结果同样脱敏。
 4. **写操作不交给模型**：Agent 侧没有业务表写权限，写通道只有一条——调用 Java 工具 API 创建「草稿 / 待确认动作」，由人在桌面端确认后才进入真实业务事务；应付三单匹配的 5% / 10% 价差阈值写死在 Java 确定性代码里，不交给模型判断。
 5. **确定性流水线与 Agent 循环分界**：异常归因先用 SQL 规则引擎做确定性筛选，命中才进入 LangGraph 归因子图；单据抽取先走规则校验与主数据映射，LLM 只负责抽取本身。
-6. **可验证的评测证据**：Java 单测 127 个用例、Python 单测 316 个用例（1 个集成用例默认跳过），另有归因 10/10、抽取 8/8、追踪 6/6、供应商风险 5/5 四套离线评测脚本。
+6. **可验证的评测证据**：Java 单测 127 个用例、Python 单测 319 个用例（1 个集成用例默认跳过），另有归因 10/10、抽取 8/8、追踪 6/6、供应商风险 5/5 四套离线评测脚本。
 
 ## 功能总览
 
 | 里程碑 | 能力 | 关键路径 | 演示 / 验证方式 |
 |---|---|---|---|
 | M0 | 基础 ERP：主数据、采购订单、收货、批次库存 | `erp-base` / `erp-trade` / `erp-stock` 模块 | REST API + 演示数据（`deploy/seed/generate.py`） |
-| M1a/M1b | NL2SQL 语义取数服务、采购助手（LangGraph ReAct）、JWT 认证、Electron 桌面端 | `agent-svc/app/semantic`、`app/assistant`、`desktop/` | 桌面端「智能问数」「采购助手」页签 |
+| M1a/M1b | NL2SQL 语义取数服务、采购助手（LangGraph ReAct，SSE 流式输出）、JWT 认证、Electron 桌面端 | `agent-svc/app/semantic`、`app/assistant`、`desktop/` | 桌面端「智能问数」「采购助手」页签 |
 | M2 | MCP Server（Streamable HTTP，挂载于 `/mcp`） | `agent-svc/app/mcp`（tools / resources / server 三层） | MCP 工具清单见 `erp://contract/tools` 资源 |
 | M3 | 异常巡检归因：事件 → 规则筛 → 归因子图 → 报告 | `agent-svc/app/attribution`、`app/events` | `python deploy/demo_m3.py` |
 | M4 | 送货单据抽取 → 人工确认 → GRN 过账（含对话式 HITL 录入） | `agent-svc/app/entry`、`erp-trade` 的 `GrnPostService` | `python deploy/demo_m4.py` |
@@ -143,7 +143,7 @@ cd erp
 mvn -q test
 cd ..
 
-# Python 单测（316 个用例，1 个集成用例默认跳过）
+# Python 单测（319 个用例，1 个集成用例默认跳过）
 cd agent-svc
 pip install ".[dev]"
 python -m pytest -q

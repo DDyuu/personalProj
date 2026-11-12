@@ -6,11 +6,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
-from typing import Any
+from typing import Any, AsyncIterator
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langgraph.prebuilt import create_react_agent
@@ -160,3 +161,85 @@ def run_assistant(question: str, history: list[dict] | None,
         "status": status,
         "error": (error or "")[:300] or None,
     }
+
+
+async def stream_assistant(question: str, history: list[dict] | None,
+                           principal: Principal, roles: list[str], run_id: str,
+                           model: OpenAICompatibleChatModel | None,
+                           deps: AssistantDeps | None = None,
+                           audit: AuditClient | None = None,
+                           timeout: float | None = None) -> AsyncIterator[dict]:
+    """流式版本的助手：token、工具状态、最终元数据都通过事件返回。"""
+    timeout = float(timeout or settings.assistant_total_timeout)
+    ctx = AssistantContext(
+        principal=principal,
+        run_id=run_id,
+        audit=audit or AuditClient(settings.erp_base_url, settings.erp_internal_token),
+        deadline=time.monotonic() + timeout,
+    )
+    deps = deps or build_deps(principal, run_id)
+    tools = build_tools(ctx, deps, roles)
+
+    if model is None:
+        yield {"event": "done", "data": {
+            "run_id": run_id, "status": "error",
+            "error": "未配置模型，无法使用采购助手",
+            "citations": [], "tool_calls": [], "duration_ms": 0}}
+        return
+
+    agent = create_react_agent(
+        model, tools,
+        prompt=SystemMessage(content=SYSTEM_PROMPT),
+        version="v2",
+    )
+    messages = _history_messages(
+        history, settings.assistant_history_turns,
+        settings.assistant_history_max_chars) + [HumanMessage(content=question)]
+    config = {"recursion_limit": max(25, settings.assistant_max_steps * 4 + 1)}
+
+    status = "ok"
+    error: str | None = None
+    started = time.monotonic()
+    answer_parts: list[str] = []
+    try:
+        async with asyncio.timeout(timeout):
+            async for event in agent.astream_events(
+                    {"messages": messages}, config, version="v2"):
+                kind = event.get("event")
+                if kind == "on_chat_model_stream":
+                    chunk = (event.get("data") or {}).get("chunk")
+                    text = _content(chunk) if chunk is not None else ""
+                    if text:
+                        answer_parts.append(text)
+                        yield {"event": "token", "data": {"text": text}}
+                elif kind == "on_tool_start":
+                    yield {"event": "tool", "data": {
+                        "name": event.get("name") or "", "status": "start"}}
+                elif kind == "on_tool_end":
+                    yield {"event": "tool", "data": {
+                        "name": event.get("name") or "", "status": "end"}}
+    except TimeoutError:
+        status = "timeout"
+        error = "助手响应超时，请缩小问题范围后重试"
+    except Exception as exc:  # noqa: BLE001
+        if type(exc).__name__ == "GraphRecursionError":
+            status = "partial"
+            yield {"event": "token", "data": {
+                "text": "查询步骤已达到上限，已获取部分数据但未能生成完整结论。"
+                        "请缩小问题范围（例如指定采购单号、时间范围或供应商）后重试。"}}
+        else:
+            status = "error"
+            error = f"{type(exc).__name__}: {exc}"
+
+    yield {"event": "done", "data": {
+        "run_id": run_id,
+        "status": status,
+        "error": (error or "")[:300] or None,
+        "answer": "".join(answer_parts),
+        "citations": [
+            {"type": c.type, "ref": c.ref, "note": c.note, "content": c.content}
+            for c in ctx.citations[:6]
+        ],
+        "tool_calls": [as_dict(record) for record in ctx.records],
+        "duration_ms": int((time.monotonic() - started) * 1000),
+    }}

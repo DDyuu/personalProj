@@ -29,7 +29,8 @@
             {{ message.role === 'user' ? '你' : '录入助手 · 待确认' }}
           </span>
           <div class="bubble">
-            <div class="text">{{ message.text }}</div>
+            <MarkdownView v-if="message.role === 'assistant'" :content="message.text" />
+            <div v-else class="text">{{ message.text }}</div>
           </div>
         </div>
       </div>
@@ -169,6 +170,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   approveEntryAction, entryChat, postGrn, rejectEntryAction
 } from '../api';
+import MarkdownView from '../components/MarkdownView.vue';
 
 const props = defineProps({ session: { type: Object, required: true } });
 
@@ -463,10 +465,11 @@ async function scrollToBottom() {
   max-width: 1180px;
   margin: 0 auto;
   padding: 28px 30px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
   overflow: auto;
+}
+
+.entry-body > * + * {
+  margin-top: 16px;
 }
 
 .intro {

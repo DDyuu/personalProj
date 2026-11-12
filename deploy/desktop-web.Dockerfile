@@ -3,7 +3,10 @@
 FROM docker.m.daocloud.io/library/node:20-alpine AS build
 WORKDIR /app
 COPY desktop/package.json desktop/package-lock.json ./
-RUN npm ci
+RUN npm ci --registry=https://registry.npmmirror.com \
+    --fetch-retries=5 \
+    --fetch-retry-mintimeout=20000 \
+    --fetch-retry-maxtimeout=120000
 COPY desktop/ ./
 RUN npm run build:renderer
 

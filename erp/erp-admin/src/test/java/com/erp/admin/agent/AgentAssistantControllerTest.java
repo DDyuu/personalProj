@@ -17,20 +17,27 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = AgentAssistantController.class)
@@ -130,5 +137,40 @@ class AgentAssistantControllerTest {
                 .andExpect(status().isUnprocessableEntity());
 
         verify(agentAuditService).finishRun(any(), eq("failed"));
+    }
+
+    @Test
+    void shouldStreamAssistantEvents() throws Exception {
+        when(userMapper.findById(7L)).thenReturn(Map.of(
+                "user_id", 7L, "user_name", "buyer", "nick_name", "采购员", "dept_id", 2L));
+        when(dataScopeResolver.resolve(any(), anyString(), anyString(), any()))
+                .thenReturn(new LoginUser(7L, "buyer", "采购员", 2L, List.of(2L), "dept"));
+        when(userMapper.findRoleKeys(7L)).thenReturn(List.of("buyer"));
+        doAnswer(invocation -> {
+            OutputStream output = invocation.getArgument(1);
+            output.write(("event: token\ndata: {\"text\":\"你好\"}\n\n"
+                    + "event: done\ndata: {\"status\":\"ok\"}\n\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            return null;
+        }).when(agentAssistantClient).streamChat(any(), any());
+
+        MvcResult result = mockMvc.perform(post("/api/agent/assistant/stream")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(
+                                7L, "buyer", List.of())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.TEXT_EVENT_STREAM)
+                        .content("{\"question\":\"PO-1 到货了吗\"}"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(result))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(content().string(containsString("event: token")))
+                .andExpect(content().string(containsString("event: done")));
+
+        verify(agentAuditService).startRun(any(), eq(7L), eq("interactive"));
+        // 流式 run 的 finishRun 由 agent-svc 负责，BFF 不重复收尾。
+        verify(agentAuditService, never()).finishRun(any(), anyString());
     }
 }

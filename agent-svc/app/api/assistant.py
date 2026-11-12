@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.assistant.agent import run_assistant
+from app.assistant.agent import run_assistant, stream_assistant
 from app.assistant.model import build_chat_model
 from app.audit.client import AuditClient
 from app.config import settings
@@ -135,3 +137,73 @@ def assistant_chat(
         raise HTTPException(status_code=422, detail=outcome.get("error") or "助手执行失败")
 
     return AssistantResponse(**outcome)
+
+
+@router.post("/assistant/chat/stream")
+def assistant_chat_stream(
+    request: AssistantRequest,
+    x_erp_internal_token: str = Header(default=""),
+) -> StreamingResponse:
+    """SSE 流式助手：token、工具状态与最终元数据。"""
+    if x_erp_internal_token != settings.erp_internal_token:
+        raise HTTPException(status_code=403, detail="forbidden")
+    if request.user_id <= 0:
+        raise HTTPException(status_code=400, detail="缺少 user_id")
+
+    question = (request.question or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="question 不能为空")
+    if len(question) > 2000:
+        raise HTTPException(status_code=400, detail="question 过长")
+
+    run_id = _run_id(request.run_id)
+    dept_ids = None if request.data_scope == "all" else (request.dept_ids or [])
+    principal = Principal(
+        user_id=request.user_id,
+        user_name=request.user_name or "",
+        dept_ids=dept_ids,
+        data_scope=request.data_scope or "dept",
+    )
+    model = build_chat_model()
+    if model is None:
+        raise HTTPException(status_code=503, detail="未配置模型，无法使用采购助手")
+
+    audit = AuditClient(settings.erp_base_url, settings.erp_internal_token)
+    started_here = request.run_id is None
+    if started_here:
+        audit.start_run(run_id, request.user_id, mode="interactive")
+
+    async def event_stream():
+        status = "failed"
+        try:
+            async for item in stream_assistant(
+                question=question,
+                history=_history(request),
+                principal=principal,
+                roles=request.roles,
+                run_id=run_id,
+                model=model,
+                audit=audit,
+            ):
+                if item["event"] == "done":
+                    status = "success" if item["data"].get("status") in (
+                        "ok", "partial") else "failed"
+                data = json.dumps(item["data"], ensure_ascii=False)
+                yield f"event: {item['event']}\ndata: {data}\n\n"
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("采购助手流式执行失败")
+            data = json.dumps({"message": f"助手流式执行失败: {exc}"},
+                              ensure_ascii=False)
+            yield f"event: error\ndata: {data}\n\n"
+        finally:
+            # 流式路径由 agent-svc 负责收尾，避免 BFF 与流式任务重复写状态。
+            _safe_finish(audit, run_id, status)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )

@@ -11,7 +11,9 @@
     "pack": "npm run build:renderer && electron-builder --win portable"
   },
   "dependencies": {
+    "dompurify": "^3.4.17",
     "element-plus": "^2.8.0",
+    "marked": "^18.2.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {

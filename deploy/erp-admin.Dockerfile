@@ -1,5 +1,6 @@
 FROM docker.m.daocloud.io/library/maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /src
+COPY deploy/maven-settings.xml /root/.m2/settings.xml
 COPY erp ./erp
 RUN mvn -f erp/pom.xml -q -DskipTests package
 

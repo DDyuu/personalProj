@@ -44,6 +44,104 @@ export async function assistantChat(token, question, history = []) {
   });
 }
 
+/**
+ * 采购助手 SSE 流。
+ * handlers.onToken(text) / handlers.onTool({name,status}) 实时回调，
+ * 返回值是 done 事件里的最终元数据（citations、tool_calls、status）。
+ */
+export async function assistantChatStream(token, question, history = [], handlers = {}) {
+  const response = await fetch(`${backendUrl}/api/agent/assistant/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify({ question, history })
+  });
+  if (!response.ok) {
+    let message = `请求失败(${response.status})`;
+    try {
+      const data = await response.json();
+      message = data.message || data.detail || data.error || message;
+    } catch {
+      // 错误体不是 JSON 时保留状态码文案
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  if (!response.body) {
+    throw new Error('当前环境不支持流式响应');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let eventType = 'message';
+  let dataLines = [];
+  let done = null;
+
+  function dispatch() {
+    if (!dataLines.length) {
+      eventType = 'message';
+      return;
+    }
+    const raw = dataLines.join('\n');
+    const currentType = eventType;
+    eventType = 'message';
+    dataLines = [];
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (currentType === 'token') {
+      handlers.onToken?.(data.text || '');
+    } else if (currentType === 'tool') {
+      handlers.onTool?.(data);
+    } else if (currentType === 'done') {
+      done = data;
+    } else if (currentType === 'error') {
+      throw new Error(data.message || '流式响应失败');
+    }
+  }
+
+  function processLine(rawLine) {
+    const line = rawLine.replace(/\r$/, '');
+    if (line === '') {
+      dispatch();
+      return;
+    }
+    if (line.startsWith('event:')) {
+      eventType = line.slice(6).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trim());
+    }
+  }
+
+  try {
+    while (true) {
+      const { value, done: finished } = await reader.read();
+      if (finished) break;
+      buffer += decoder.decode(value, { stream: true });
+      let index;
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, index);
+        buffer = buffer.slice(index + 1);
+        processLine(line);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer) processLine(buffer);
+    dispatch();
+  } finally {
+    reader.releaseLock();
+  }
+  return done;
+}
+
 async function requestJson(path, { method = 'GET', token, body } = {}) {
   const response = await fetch(`${backendUrl}${path}`, {
     method,

@@ -424,9 +424,10 @@ a {
   max-width: 1520px;
   margin: 0 auto;
   padding: 26px 30px 44px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+}
+
+.page > * + * {
+  margin-top: 16px;
 }
 
 .panel {

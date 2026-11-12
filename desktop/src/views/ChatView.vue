@@ -146,9 +146,10 @@ async function copySql() {
   max-width: 1280px;
   margin: 0 auto;
   padding: 28px 30px 52px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+}
+
+.chat-body > * + * {
+  margin-top: 18px;
 }
 
 .ask-panel {

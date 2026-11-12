@@ -6,6 +6,10 @@ server:
 spring:
   application:
     name: erp-admin
+  mvc:
+    async:
+      # 采购助手流式回答可能多步调用工具，放宽 MVC 异步超时
+      request-timeout: 120000
   datasource:
     url: jdbc:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:5432}/${DB_NAME:erp}
     username: ${DB_USER:erp_admin}
