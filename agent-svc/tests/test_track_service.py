@@ -141,7 +141,7 @@ def test_normal_tracking():
                        max_steps=5, total_timeout=10.0)
 
     report = svc.run(intent="PO-2024-0157 卡在哪了", target_ref=None,
-                     user_id=42, data_scope="dept")
+                     user_id=42)
 
     assert report["status"] == "traced"
     assert report["target"]["type"] == "po"
@@ -167,7 +167,7 @@ def test_target_ref_priority_over_intent():
                        max_steps=5, total_timeout=10.0)
 
     report = svc.run(intent="随便问一下吧", target_ref="PO-2024-0157",
-                     user_id=1, data_scope="dept")
+                     user_id=1)
 
     assert report["target"]["ref"] == "PO-2024-0157"
 
@@ -203,7 +203,7 @@ def test_ambiguous_target_short_ref():
 
     # 完整 run 调用
     report = svc.run(intent="PO-005 在哪呢", target_ref=None,
-                     user_id=1, data_scope="dept")
+                     user_id=1)
     print(f"report status: {report.get('status')}")
     assert report["status"] == "ambiguous"
     assert "candidates" in report

@@ -156,3 +156,74 @@ def test_track_optional_fields_not_required(client, monkeypatch):
         json={"intent": "PO-1"},
     )
     assert resp.status_code == 200
+
+
+# ---------- 行级权限参数 ----------
+
+FAKE_REPORT = {"run_id": "r1", "status": "traced", "target": {"type": "po", "ref": None},
+               "summary": "", "timeline": [], "blockers": [], "next_actions": [],
+               "tool_call_history": [], "steps": 0}
+
+
+def _patch_service_builder(monkeypatch, captured):
+    class FakeService:
+        def run(self, intent, target_ref=None, user_id=None):
+            return FAKE_REPORT
+
+    def _build(user_id, dept_ids=None):
+        captured["user_id"] = user_id
+        captured["dept_ids"] = dept_ids
+        return FakeService()
+
+    monkeypatch.setattr("app.api.track._build_track_service", _build)
+
+
+def _post_scope(client, payload):
+    return client.post(
+        "/track",
+        headers={"X-ERP-Internal-Token": TEST_TOKEN},
+        json=payload,
+    )
+
+
+def test_track_dept_scope_passes_dept_ids(client, monkeypatch):
+    captured: dict = {}
+    _patch_service_builder(monkeypatch, captured)
+
+    resp = _post_scope(client, {"intent": "PO-1", "user_id": 5,
+                                "data_scope": "dept", "dept_ids": [2, 3]})
+
+    assert resp.status_code == 200
+    assert captured == {"user_id": 5, "dept_ids": [2, 3]}
+
+
+def test_track_all_scope_ignores_dept_ids(client, monkeypatch):
+    captured: dict = {}
+    _patch_service_builder(monkeypatch, captured)
+
+    resp = _post_scope(client, {"intent": "PO-1", "user_id": 1,
+                                "data_scope": "all", "dept_ids": [2]})
+
+    assert resp.status_code == 200
+    assert captured["dept_ids"] is None
+
+
+def test_track_missing_scope_keeps_legacy_full_access(client, monkeypatch):
+    captured: dict = {}
+    _patch_service_builder(monkeypatch, captured)
+
+    resp = _post_scope(client, {"intent": "PO-1", "user_id": 1})
+
+    assert resp.status_code == 200
+    assert captured["dept_ids"] is None
+
+
+def test_track_dept_scope_without_dept_ids_denies_all(client, monkeypatch):
+    captured: dict = {}
+    _patch_service_builder(monkeypatch, captured)
+
+    resp = _post_scope(client, {"intent": "PO-1", "user_id": 5,
+                                "data_scope": "dept"})
+
+    assert resp.status_code == 200
+    assert captured["dept_ids"] == []

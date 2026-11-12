@@ -4,7 +4,6 @@ import com.erp.admin.security.DataScopeResolver;
 import com.erp.admin.security.LoginUser;
 import com.erp.admin.security.UserMapper;
 import com.erp.agent.audit.AgentAuditService;
-import com.erp.agent.audit.RunContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -66,20 +65,11 @@ public class AgentChatController {
         payload.put("dept_ids", user.deptIds());
         payload.put("data_scope", user.dataScope());
 
-        long started = System.currentTimeMillis();
         try {
             String response = agentChatClient.chat(payload);
-            auditService.recordToolCall(
-                    new RunContext(runId, userId, "interactive"),
-                    1, "query_semantic", Map.of("question", request.question()),
-                    (int) (System.currentTimeMillis() - started), true);
             finish(runId, "success");
             return response;
         } catch (RuntimeException e) {
-            auditService.recordToolCall(
-                    new RunContext(runId, userId, "interactive"),
-                    1, "query_semantic", Map.of("question", request.question()),
-                    (int) (System.currentTimeMillis() - started), false);
             finish(runId, "failed");
             throw e;
         }

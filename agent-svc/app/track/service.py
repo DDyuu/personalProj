@@ -142,8 +142,7 @@ class TrackService:
     # ---------- 主入口 ----------
 
     def run(self, intent: str, target_ref: str | None = None,
-            user_id: int | None = None,
-            data_scope: str | None = None) -> dict:
+            user_id: int | None = None) -> dict:
         run_id = str(uuid.uuid4())
 
         # 1. 歧义检查

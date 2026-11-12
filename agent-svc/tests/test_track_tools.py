@@ -139,7 +139,7 @@ def test_get_inventory_batches_found():
 
 
 def test_get_stock_movement_returns_rows():
-    _FETCH_RETURNS["st_movement"] = [
+    _FETCH_RETURNS["v_stock_movement"] = [
         {"movement_date": "2024-10-01", "doc_no": "SO-01", "qty": -50},
     ]
     tools = _make_tools()
@@ -218,3 +218,72 @@ def test_get_purchase_order_integration():
     tools = TrackTools(settings.ro_dsn)
     # 不关心返回值结构，只验证不崩
     tools.query_semantic("it", "sem.v_purchase_order", limit=1)
+
+
+# ---------- 行级权限 ----------
+
+SCOPE_MAP = {
+    "sem.v_purchase_order": "dept_id",
+    "sem.v_stock_movement": "dept_id",
+    "sem.v_supplier_perf": None,
+}
+
+
+def _capture_tools(dept_ids, scope_columns=None):
+    """构造会记录实际执行 SQL 的 TrackTools。"""
+    captured: dict[str, str] = {}
+
+    def _connect(dsn, **kwargs):
+        conn = _fake_connect(dsn, **kwargs)
+        cursor = conn.cursor.return_value.__enter__.return_value
+        original = cursor.execute
+
+        def _execute(sql, *args, **kwargs2):
+            captured["sql"] = str(sql)
+            return original(sql, *args, **kwargs2)
+
+        cursor.execute = _execute
+        return conn
+
+    import psycopg
+    psycopg.connect = _connect
+    return TrackTools("postgresql://x:x@localhost/x", dept_ids=dept_ids,
+                      scope_columns=SCOPE_MAP if scope_columns is None
+                      else scope_columns), captured
+
+
+def test_dept_scope_injected_into_semantic_query():
+    tools, captured = _capture_tools([3, 4])
+    res = tools.query_semantic("r1", "sem.v_purchase_order", limit=5)
+    assert "error" not in res
+    assert "dept_id IN (3, 4)" in captured["sql"]
+
+
+def test_empty_dept_scope_is_denied():
+    tools, captured = _capture_tools([])
+    res = tools.query_semantic("r1", "sem.v_purchase_order")
+    assert "data scope denied" in res["error"]
+    assert "没有任何数据权限" in res["error"]
+    assert "sql" not in captured  # 被拒绝，没有真正执行
+
+
+def test_view_requiring_full_scope_is_denied():
+    tools, _ = _capture_tools([3])
+    res = tools.query_semantic("r1", "sem.v_supplier_perf")
+    assert "data scope denied" in res["error"]
+    assert "全量数据权限" in res["error"]
+
+
+def test_no_dept_scope_keeps_sql_unscoped():
+    tools, captured = _capture_tools(None)
+    res = tools.query_semantic("r1", "sem.v_purchase_order")
+    assert "error" not in res
+    assert "dept_id IN" not in captured["sql"]
+
+
+def test_stock_movement_uses_scoped_sem_view():
+    tools, captured = _capture_tools([2])
+    res = tools.get_stock_movement("r1", "M-0231", days=7)
+    assert "error" not in res
+    assert "sem.v_stock_movement" in captured["sql"]
+    assert "dept_id IN (2)" in captured["sql"]

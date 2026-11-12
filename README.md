@@ -11,25 +11,26 @@
 3. **列级敏感白名单**：`meta.column_catalog.is_sensitive` 标记敏感列（如金额类），语义目录与 MCP 资源在向模型暴露结构前就剔除敏感列，工具返回结果同样脱敏。
 4. **写操作不交给模型**：Agent 侧没有业务表写权限，写通道只有一条——调用 Java 工具 API 创建「草稿 / 待确认动作」，由人在桌面端确认后才进入真实业务事务；应付三单匹配的 5% / 10% 价差阈值写死在 Java 确定性代码里，不交给模型判断。
 5. **确定性流水线与 Agent 循环分界**：异常归因先用 SQL 规则引擎做确定性筛选，命中才进入 LangGraph 归因子图；单据抽取先走规则校验与主数据映射，LLM 只负责抽取本身。
-6. **可验证的评测证据**：Java 单测 93 个用例、Python 单测约 244 个用例，另有归因 10/10、抽取 8/8、追踪 6/6 三套端到端评测脚本。
+6. **可验证的评测证据**：Java 单测 127 个用例、Python 单测 315 个用例（1 个集成用例默认跳过），另有归因 10/10、抽取 8/8、追踪 6/6、供应商风险 5/5 四套离线评测脚本。
 
 ## 功能总览
 
 | 里程碑 | 能力 | 关键路径 | 演示 / 验证方式 |
 |---|---|---|---|
 | M0 | 基础 ERP：主数据、采购订单、收货、批次库存 | `erp-base` / `erp-trade` / `erp-stock` 模块 | REST API + 演示数据（`deploy/seed/generate.py`） |
-| M1a/M1b | NL2SQL 语义取数服务、JWT 认证、Electron 桌面端 | `agent-svc/app/semantic`、`desktop/` | 桌面端「智能问数」页签 |
+| M1a/M1b | NL2SQL 语义取数服务、采购助手（LangGraph ReAct）、JWT 认证、Electron 桌面端 | `agent-svc/app/semantic`、`app/assistant`、`desktop/` | 桌面端「智能问数」「采购助手」页签 |
 | M2 | MCP Server（Streamable HTTP，挂载于 `/mcp`） | `agent-svc/app/mcp`（tools / resources / server 三层） | MCP 工具清单见 `erp://contract/tools` 资源 |
 | M3 | 异常巡检归因：事件 → 规则筛 → 归因子图 → 报告 | `agent-svc/app/attribution`、`app/events` | `python deploy/demo_m3.py` |
-| M4 | 送货单据抽取 → 人工确认 → GRN 过账（含超收阻断） | `agent-svc/app/entry`、`erp-trade` 的 `GrnPostService` | `python deploy/demo_m4.py` |
-| M5 | 多步业务追踪（PO 卡在哪、库存去向） | `agent-svc/app/track` | 桌面端「业务追踪」页签 |
+| M4 | 送货单据抽取 → 人工确认 → GRN 过账（含对话式 HITL 录入） | `agent-svc/app/entry`、`erp-trade` 的 `GrnPostService` | `python deploy/demo_m4.py` |
+| M5 | 多步业务追踪（PO 卡在哪、库存去向），行级权限贯穿 | `agent-svc/app/track` | 桌面端「业务追踪」页签 |
 | M6 | 应付三单匹配闭环：发票登记、暂估生成与结算 | `erp-ap` 的 `ApInvoiceService` / `ApMatchPolicy` | `python deploy/demo_m6.py` |
+| M7 | 供应商风险复核：指标 → 规则判定 → Agent 调查 → 报告入库，支持手动与事件自动触发 | `agent-svc/app/supplier_risk`、`erp-agent-gateway` 报告接口 | `python deploy/demo_supplier_risk.py` |
 
 ## 架构总览
 
 ```mermaid
 flowchart LR
-    UI["桌面端 Electron + Vue3<br/>智能问数 / 单据录入 / 业务追踪 / 应付匹配"]
+    UI["桌面端 Electron + Vue3<br/>智能问数 / 采购助手 / 单据录入 / 对话录入<br/>业务追踪 / 应付匹配 / 供应商风险"]
     JAVA["Java 后端 erp-admin :8080<br/>业务事务 / RBAC / 待确认动作 / 事件发布"]
     SVC["AI 服务 agent-svc :8000<br/>FastAPI + LangGraph + MCP"]
     PG[("PostgreSQL 16<br/>erp / sem / meta / kb")]
@@ -106,7 +107,7 @@ npm run start        # 先 vite build 渲染层，再启动 Electron
 
 ## 演示脚本
 
-三个脚本均在仓库根目录运行，前置条件见各文件 docstring。若库中还没有演示数据，先用种子脚本生成 12 个月的采购 / 收货 / 库存数据：
+四个脚本均在仓库根目录运行，前置条件见各文件 docstring。若库中还没有演示数据，先用种子脚本生成 12 个月的采购 / 收货 / 库存数据：
 
 ```powershell
 python deploy/seed/generate.py --dsn "postgresql://erp_admin:change_me_admin@localhost:5432/erp"
@@ -117,34 +118,40 @@ python deploy/seed/generate.py --dsn "postgresql://erp_admin:change_me_admin@loc
 | `deploy/demo_m3.py` | 全容器已起（compose 四个服务），依赖 `httpx` | 业务动作（PO 审批 / GRN 过账）→ 领域事件 → 规则筛命中 → LangGraph 归因子图 → 归因报告入库。`--dry-run` 只做环境检查 |
 | `deploy/demo_m4.py` | erp-postgres / rabbitmq 容器 + 本机 Java、agent-svc；库中有一张 APPROVED 且未收齐的采购订单 | 生成送货单文本 → AI 抽取 → 人工确认 → 生成 GRN DRAFT → 过账入库；再演示一张超收 1000 倍的单据被阻断 |
 | `deploy/demo_m6.py` | erp-postgres / rabbitmq 容器 + 本机 Java；库中有已收货未开票的采购行 | 生成当月暂估 → 登记价差一致发票（MATCHED，并结算暂估）→ 登记价差 +6% 发票（VARIANCE）→ 再次生成暂估（幂等）→ 查询汇总 |
+| `deploy/demo_supplier_risk.py` | 全容器已起 + 本机 Java、agent-svc；库中有采购/收货数据 | 风险列表 → 手动复核 → 二次复核验证幂等 → 登记 +8% 价差发票 → 轮询事件自动复核报告。`--skip-event` 只跑手动链路 |
 
 ```powershell
-pip install httpx                # 仅 demo_m3 需要
+pip install httpx                # 仅 demo_m3 / demo_supplier_risk 需要
 python deploy/demo_m3.py         # 归因全链路
 python deploy/demo_m4.py         # 抽取 → 确认 → 过账 + 超收阻断
 python deploy/demo_m6.py         # 三单匹配 + 暂估闭环
+python deploy/demo_supplier_risk.py  # 供应商风险手动 + 事件自动复核
 ```
+
+> 供应商风险的列表与手动复核要求「全部数据权限」（admin / 有全量范围的角色）；
+> 采购员（buyer）只能查看 `visible_to_roles` 包含 buyer 的历史报告，这是有意的权限边界。
 
 ## 测试与评估
 
 ```powershell
-# Java 单测（93 个用例）
+# Java 单测（127 个用例）
 cd erp
 mvn -q test
 cd ..
 
-# Python 单测（约 244 个用例）
+# Python 单测（315 个用例，1 个集成用例默认跳过）
 cd agent-svc
 pip install ".[dev]"
 python -m pytest -q
 ```
 
-三套端到端评测（在 `agent-svc` 目录下运行，需数据库已初始化）：
+四套离线评测（在 `agent-svc` 目录下运行；追踪评测需要数据库已初始化）：
 
 ```powershell
-python -m eval.run_attribution_eval   # 归因命中 10/10
-python -m eval.run_entry_eval         # 抽取 8/8
-python -m eval.run_track_eval         # 追踪 6/6
+python -m eval.run_attribution_eval  # 归因命中 10/10
+python -m eval.run_entry_eval        # 抽取 8/8
+python -m eval.run_track_eval        # 追踪 6/6
+python -m eval.run_supplier_risk_eval  # 供应商风险规则/兜底报告 5/5
 ```
 
 ## 目录结构
@@ -165,6 +172,8 @@ personalProj/
 │  ├─ app/entry/            # 单据抽取：OCR / LLM / 校验 / 主数据映射
 │  ├─ app/attribution/      # 归因规则引擎 + LangGraph 子图
 │  ├─ app/track/            # 多步业务追踪子图
+│  ├─ app/assistant/        # 采购助手（LangGraph ReAct + 工具白名单）
+│  ├─ app/supplier_risk/    # 供应商风险：规则判定 + Agent 调查 + 事件触发
 │  ├─ app/events/           # RabbitMQ 事件消费
 │  ├─ app/kb/               # 制度 / 案例知识库（pgvector）
 │  └─ eval/                 # 端到端评测脚本

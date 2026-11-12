@@ -50,7 +50,8 @@ class AssistantDeps:
 
 def build_deps(principal, run_id: str) -> AssistantDeps:
     """生产依赖：只读账号 + 知识库 MCP。审计由 AssistantContext 统一记。"""
-    track = TrackTools(settings.ro_dsn, audit_client=None)
+    dept_ids = None if principal.data_scope == "all" else (principal.dept_ids or [])
+    track = TrackTools(settings.ro_dsn, audit_client=None, dept_ids=dept_ids)
     kb = KbClient(settings.svc_base_url, settings.erp_internal_token, audit=None,
                   user_id=principal.user_id, mode="interactive")
     return AssistantDeps(

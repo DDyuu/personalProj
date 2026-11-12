@@ -14,6 +14,10 @@
             <el-option label="近 180 天" :value="180" />
             <el-option label="近 365 天" :value="365" />
           </el-select>
+          <el-checkbox v-model="forceReview">强制重跑</el-checkbox>
+          <el-button :loading="batchReviewing" @click="batchReview">
+            批量复核高风险
+          </el-button>
           <el-button :loading="loading" @click="loadAll">刷新</el-button>
         </div>
       </div>
@@ -70,9 +74,15 @@
     <section v-if="currentReport" class="panel">
       <div class="head">
         <h3>复核报告</h3>
-        <el-tag :type="tagType(currentReport.severity)" size="large">
-          {{ currentReport.severity }}
-        </el-tag>
+        <div class="head-actions">
+          <el-button size="small" :loading="reviewing === currentReport.aggregateId"
+                     @click="review({ supplierCode: currentReport.aggregateId }, true)">
+            强制重跑
+          </el-button>
+          <el-tag :type="tagType(currentReport.severity)" size="large">
+            {{ currentReport.severity }}
+          </el-tag>
+        </div>
       </div>
       <el-descriptions :column="3" border size="small">
         <el-descriptions-item label="供应商">{{ currentReport.aggregateId }}</el-descriptions-item>
@@ -129,7 +139,8 @@
 import { onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
-  listSupplierRisk, listSupplierRiskReports, reviewSupplierRisk
+  listSupplierRisk, listSupplierRiskReports, reviewHighRiskSuppliers,
+  reviewSupplierRisk
 } from '../api';
 
 const props = defineProps({ session: { type: Object, required: true } });
@@ -141,6 +152,8 @@ const currentReport = ref(null);
 const loading = ref(false);
 const loadingReports = ref(false);
 const reviewing = ref('');
+const batchReviewing = ref(false);
+const forceReview = ref(false);
 const error = ref('');
 
 onMounted(loadAll);
@@ -174,12 +187,12 @@ async function loadReports() {
   }
 }
 
-async function review(row) {
+async function review(row, force = forceReview.value) {
   reviewing.value = row.supplierCode;
   error.value = '';
   try {
     const data = await reviewSupplierRisk(
-      props.session.token, row.supplierCode, days.value);
+      props.session.token, row.supplierCode, days.value, force);
     currentReport.value = data.report;
     ElMessage.success(data.reused ? '已返回当日复核报告' : '复核完成');
     await loadReports();
@@ -187,6 +200,21 @@ async function review(row) {
     error.value = e.message;
   } finally {
     reviewing.value = '';
+  }
+}
+
+async function batchReview() {
+  batchReviewing.value = true;
+  error.value = '';
+  try {
+    const data = await reviewHighRiskSuppliers(
+      props.session.token, days.value, 'critical', 5, forceReview.value);
+    ElMessage.success(`批量复核完成：成功 ${data.reviewed}，失败 ${data.failed}`);
+    await loadAll();
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    batchReviewing.value = false;
   }
 }
 
@@ -212,6 +240,7 @@ function money(value) {
 .panel { border: 1px solid #eee; border-radius: 8px; padding: 16px;
          display: flex; flex-direction: column; gap: 12px; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.head-actions { display: flex; align-items: center; gap: 8px; }
 .head h3 { margin: 0; font-size: 15px; }
 .hint { margin: 6px 0 0; color: #777; font-size: 12px; }
 .controls { display: flex; gap: 8px; }

@@ -24,6 +24,9 @@ class _NullAudit:
     def start_run(self, *args, **kwargs) -> None:
         pass
 
+    def finish_run(self, *args, **kwargs) -> None:
+        pass
+
     def tool_call(self, *args, **kwargs) -> None:
         pass
 
@@ -118,7 +121,6 @@ def run_case(case: dict) -> dict:
         intent=case.get("intent", ""),
         target_ref=case.get("target_ref"),
         user_id=case.get("user_id"),
-        data_scope=case.get("data_scope"),
     )
 
     tool_calls = report.get("tool_call_history") or []

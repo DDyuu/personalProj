@@ -87,11 +87,22 @@ export async function listSupplierRisk(token, days = 180) {
   return requestJson(`/api/agent/supplier-risk/suppliers?days=${days}`, { token });
 }
 
-export async function reviewSupplierRisk(token, supplierCode, periodDays = 180) {
+export async function reviewSupplierRisk(token, supplierCode, periodDays = 180,
+                                          force = false) {
   return requestJson('/api/agent/supplier-risk/review', {
     method: 'POST',
     token,
-    body: { supplierCode, periodDays }
+    body: { supplierCode, periodDays, force }
+  });
+}
+
+export async function reviewHighRiskSuppliers(token, periodDays = 180,
+                                              minLevel = 'critical', limit = 5,
+                                              force = false) {
+  return requestJson('/api/agent/supplier-risk/review-high-risk', {
+    method: 'POST',
+    token,
+    body: { periodDays, limit, minLevel, force }
   });
 }
 

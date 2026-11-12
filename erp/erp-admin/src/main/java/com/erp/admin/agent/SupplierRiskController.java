@@ -27,7 +27,11 @@ import java.util.Map;
 @RequestMapping("/api/agent/supplier-risk")
 public class SupplierRiskController {
 
-    public record ReviewRequest(String supplierCode, Integer periodDays) {
+    public record ReviewRequest(String supplierCode, Integer periodDays, Boolean force) {
+    }
+
+    public record BatchReviewRequest(Integer periodDays, Integer limit,
+                                     String minLevel, Boolean force) {
     }
 
     private final SupplierRiskClient client;
@@ -61,9 +65,26 @@ public class SupplierRiskController {
         Map<String, Object> payload = new HashMap<>();
         payload.put("supplier_code", request.supplierCode());
         payload.put("period_days", request.periodDays() == null ? 180 : request.periodDays());
+        payload.put("force", Boolean.TRUE.equals(request.force()));
         payload.put("user_id", user.userId());
         payload.put("roles", userMapper.findRoleKeys(user.userId()));
         return call(() -> client.review(payload));
+    }
+
+    @PostMapping("/review-high-risk")
+    public Map<String, Object> reviewHighRisk(@RequestBody(required = false) BatchReviewRequest request,
+                                              Authentication authentication) {
+        LoginUser user = requireAllScope(authentication);
+        BatchReviewRequest body = request == null
+                ? new BatchReviewRequest(null, null, null, null) : request;
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("period_days", body.periodDays() == null ? 180 : body.periodDays());
+        payload.put("limit", body.limit() == null ? 5 : body.limit());
+        payload.put("min_level", body.minLevel() == null ? "critical" : body.minLevel());
+        payload.put("force", Boolean.TRUE.equals(body.force()));
+        payload.put("user_id", user.userId());
+        payload.put("roles", userMapper.findRoleKeys(user.userId()));
+        return call(() -> client.reviewHighRisk(payload));
     }
 
     @GetMapping("/reports")

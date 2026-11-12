@@ -78,7 +78,8 @@ class SupplierRiskService:
 
     def review(self, supplier_code: str, days: int = 180, user_id: int = 0,
                event_id: str | None = None,
-               trigger: dict | None = None) -> dict:
+               trigger: dict | None = None,
+               force: bool = False) -> dict:
         days = max(1, min(int(days), 730))
         metrics = self._repo.supplier_metrics(supplier_code, days)
         if metrics is None or not metrics.get("poCount"):
@@ -87,7 +88,7 @@ class SupplierRiskService:
         assessment = assess(metrics, days)
         report_event_id = _event_uuid(supplier_code, days, event_id)
         existing = self._repo.report_by_event_id(report_event_id)
-        if existing is not None:
+        if existing is not None and not force:
             return {
                 "runId": existing.get("runId"),
                 "report": existing,
@@ -95,6 +96,9 @@ class SupplierRiskService:
                 "assessment": assessment.__dict__,
                 "reused": True,
             }
+        if existing is not None:
+            # 强制重跑使用新的幂等键，避免被已有报告的唯一约束吞掉
+            report_event_id = uuid.uuid4()
 
         run_id = str(uuid.uuid4())
         mode = "interactive" if user_id else "scheduled"
@@ -140,6 +144,41 @@ class SupplierRiskService:
 
     def list_reports(self, role: str = "admin", limit: int = 20) -> list[dict]:
         return self._repo.list_reports(role, limit)
+
+    def review_high_risk(self, days: int = 180, limit: int = 5,
+                         min_level: str = "critical", user_id: int = 0,
+                         force: bool = False) -> dict:
+        """批量复核高风险供应商；单个失败不阻断其余复核。"""
+        levels = {"warn": {"warn", "critical"},
+                  "critical": {"critical"}}.get(min_level, {"critical"})
+        days = max(1, min(int(days), 730))
+        limit = max(1, min(int(limit), 10))
+        candidates = [row for row in self.list_suppliers(days, 200)
+                      if row.get("riskLevel") in levels][:limit]
+        results: list[dict] = []
+        for row in candidates:
+            code = row["supplierCode"]
+            try:
+                data = self.review(code, days, user_id=user_id, force=force)
+                results.append({
+                    "supplierCode": code,
+                    "supplierName": row.get("supplierName"),
+                    "riskLevel": row.get("riskLevel"),
+                    "reused": data.get("reused"),
+                    "report": data.get("report"),
+                })
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("批量复核供应商 %s 失败", code, exc_info=True)
+                results.append({
+                    "supplierCode": code,
+                    "supplierName": row.get("supplierName"),
+                    "riskLevel": row.get("riskLevel"),
+                    "error": str(exc),
+                })
+        reviewed = sum(1 for item in results if "error" not in item)
+        return {"days": days, "minLevel": min_level,
+                "count": len(results), "reviewed": reviewed,
+                "failed": len(results) - reviewed, "results": results}
 
     def supplier_by_invoice(self, invoice_no: str) -> str | None:
         return self._repo.supplier_by_invoice(invoice_no)

@@ -14,6 +14,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from app.semantic.guard import GuardError, validate_sql
+from app.semantic.scope import ScopeError, apply_scope
 
 logger = logging.getLogger(__name__)
 
@@ -31,13 +32,20 @@ class TrackTools:
         ro_dsn: 只读账号 DSN。
         audit_client: 可选的审计客户端，注入后每次调用上报 run_id/tool 名/耗时。
         user_id: 可选，审计用。
+        dept_ids: 行级权限部门范围。None 表示全量（或未传身份），
+            [] 表示用户没有任何部门且会被 apply_scope 拒绝。
+        scope_columns: 可选的视图->权限列映射；不传时首次按需从元数据目录加载。
     """
 
     def __init__(self, ro_dsn: str, audit_client: Any = None,
-                 user_id: int | None = None) -> None:
+                 user_id: int | None = None,
+                 dept_ids: list[int] | None = None,
+                 scope_columns: dict[str, str | None] | None = None) -> None:
         self._ro_dsn = ro_dsn
         self._audit = audit_client
         self._user_id = user_id
+        self._dept_ids = dept_ids
+        self._scope_columns = scope_columns
         self._seq = 0  # 内部审计序列号
 
     # ---------- 公共 API ----------
@@ -115,23 +123,26 @@ class TrackTools:
                            days: int = 30) -> dict:
         """查物料最近 N 天的出入库流水。
 
-        直接走 erp.st_movement 表，因为没有对应的 sem.v_movement 视图。
-        只读账号需要 erp.st_movement 的 SELECT 权限。
+        走 sem.v_stock_movement，与其它工具共用 guard 和行级权限，
+        不再直接读 erp.st_movement 基础表。
         """
         material_code = (material_code or "").strip()
         if not material_code:
             return {"error": "material_code is required"}
         days = max(1, min(int(days), 365))
+        escaped = material_code.replace("'", "''")
         sql = (
-            "SELECT movement_date, doc_no, qty, warehouse_name, direction "
-            "FROM erp.st_movement "
-            "WHERE material_code = %s "
-            "AND movement_date >= CURRENT_DATE - INTERVAL %s DAY "
-            "ORDER BY movement_date DESC LIMIT 200"
+            "SELECT occurred_at::date AS movement_date, "
+            "coalesce(ref_type || '-' || ref_id::text, ref_type, ref_id::text, '') "
+            "AS doc_no, "
+            "qty, warehouse_code AS warehouse_name, move_type AS direction "
+            "FROM sem.v_stock_movement "
+            f"WHERE material_code = '{escaped}' "
+            f"AND occurred_at >= CURRENT_DATE - INTERVAL '{days} days' "
+            "ORDER BY occurred_at DESC LIMIT 200"
         )
-        return self._exec_raw(run_id, "get_stock_movement",
-                              {"material_code": material_code, "days": days},
-                              sql, (material_code, days))
+        return self._exec(run_id, "get_stock_movement",
+                          {"material_code": material_code, "days": days}, sql)
 
     def match_material(self, run_id: str, keyword: str,
                        po_no: str | None = None) -> dict:
@@ -207,6 +218,12 @@ class TrackTools:
                 self._audit_touch(run_id, tool_name, args, started, False)
                 return {"error": f"invalid sql: {exc}"}
 
+            try:
+                sql = self._apply_row_scope(sql)
+            except ScopeError as exc:
+                self._audit_touch(run_id, tool_name, args, started, False)
+                return {"error": f"data scope denied: {exc}"}
+
             with psycopg.connect(
                 self._ro_dsn,
                 options="-c default_transaction_read_only=on",
@@ -228,9 +245,19 @@ class TrackTools:
             self._audit_touch(run_id, tool_name, args, started, False)
             return {"error": f"{type(exc).__name__}: {exc}"}
 
+    def _apply_row_scope(self, sql: str) -> str:
+        """按 dept_ids 注入行级权限；None 表示全量，不改写 SQL。"""
+        if self._dept_ids is None:
+            return sql
+        if self._scope_columns is None:
+            # 延迟加载，避免构造工具时就要求元数据库可用
+            from app.semantic.read import scope_columns
+            self._scope_columns = scope_columns()
+        return apply_scope(sql, self._scope_columns, self._dept_ids)
+
     def _exec_raw(self, run_id: str, tool_name: str, args: dict,
                   sql: str, params: tuple) -> dict:
-        """不走 guard 的直接 SQL——用于 erp 物理表查询（st_movement / md_material）。"""
+        """不走 guard 的直接 SQL——仅用于物料主数据检索（不含部门归属）。"""
         started = time.monotonic()
         try:
             with psycopg.connect(

@@ -49,6 +49,16 @@ public class SupplierRiskClient {
     }
 
     @SuppressWarnings("unchecked")
+    public Map<String, Object> reviewHighRisk(Map<String, Object> payload) {
+        return client.post()
+                .uri("/supplier/risk/review-high-risk")
+                .header("X-ERP-Internal-Token", internalToken)
+                .body(payload)
+                .retrieve()
+                .body(Map.class);
+    }
+
+    @SuppressWarnings("unchecked")
     public Map<String, Object> reports(String role, int limit) {
         return client.get()
                 .uri("/supplier/risk/reports?role={role}&limit={limit}", role, limit)

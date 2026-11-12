@@ -7,6 +7,7 @@ import com.erp.admin.security.LoginUser;
 import com.erp.admin.security.SecurityConfig;
 import com.erp.admin.security.UserMapper;
 import com.erp.agent.audit.AgentAuditService;
+import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -20,9 +21,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -87,5 +92,26 @@ class AgentChatControllerTest {
 
         verify(agentAuditService).startRun(any(), eq(7L), eq("interactive"));
         verify(agentAuditService).finishRun(any(), eq("success"));
+        verify(agentAuditService, never()).recordToolCall(any(), anyInt(), anyString(),
+                any(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    void shouldRecordFailedRunWithoutFakeToolCall() throws Exception {
+        when(userMapper.findById(7L)).thenReturn(Map.of(
+                "user_id", 7L, "user_name", "buyer", "nick_name", "采购员", "dept_id", 2L));
+        when(dataScopeResolver.resolve(any(), anyString(), anyString(), any()))
+                .thenReturn(new LoginUser(7L, "buyer", "采购员", 2L, List.of(1L, 2L), "dept"));
+        when(agentChatClient.chat(any())).thenThrow(new RuntimeException("agent-svc down"));
+
+        assertThrows(ServletException.class, () -> mockMvc.perform(post("/api/agent/chat")
+                .with(authentication(new UsernamePasswordAuthenticationToken(
+                        7L, "buyer", List.of())))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"question\":\"库存有多少\"}")));
+
+        verify(agentAuditService).finishRun(any(), eq("failed"));
+        verify(agentAuditService, never()).recordToolCall(any(), anyInt(), anyString(),
+                any(), anyInt(), anyBoolean());
     }
 }

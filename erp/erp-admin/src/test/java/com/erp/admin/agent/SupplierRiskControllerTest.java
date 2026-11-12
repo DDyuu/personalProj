@@ -116,6 +116,45 @@ class SupplierRiskControllerTest {
         assertThat(payload.getValue().get("period_days")).isEqualTo(90);
         assertThat(payload.getValue().get("user_id")).isEqualTo(7L);
         assertThat(payload.getValue().get("roles")).isEqualTo(List.of("admin"));
+        assertThat(payload.getValue().get("force")).isEqualTo(false);
+    }
+
+    @Test
+    void shouldForwardForceReview() throws Exception {
+        stubUser("all");
+        when(supplierRiskClient.review(any())).thenReturn(Map.of("report", Map.of()));
+
+        mockMvc.perform(post("/api/agent/supplier-risk/review")
+                        .with(authentication(auth()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"supplierCode\":\"S-001\",\"force\":true}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
+        verify(supplierRiskClient).review(payload.capture());
+        assertThat(payload.getValue().get("force")).isEqualTo(true);
+    }
+
+    @Test
+    void shouldForwardBatchReview() throws Exception {
+        stubUser("all");
+        when(supplierRiskClient.reviewHighRisk(any()))
+                .thenReturn(Map.of("count", 0, "reviewed", 0, "failed", 0));
+
+        mockMvc.perform(post("/api/agent/supplier-risk/review-high-risk")
+                        .with(authentication(auth()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"periodDays\":90,\"limit\":3,"
+                                + "\"minLevel\":\"warn\",\"force\":true}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
+        verify(supplierRiskClient).reviewHighRisk(payload.capture());
+        assertThat(payload.getValue().get("period_days")).isEqualTo(90);
+        assertThat(payload.getValue().get("limit")).isEqualTo(3);
+        assertThat(payload.getValue().get("min_level")).isEqualTo("warn");
+        assertThat(payload.getValue().get("force")).isEqualTo(true);
+        assertThat(payload.getValue().get("user_id")).isEqualTo(7L);
     }
 
     @Test

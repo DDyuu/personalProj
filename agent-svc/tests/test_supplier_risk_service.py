@@ -158,3 +158,35 @@ def test_unknown_supplier_rejected():
         assert "没有采购记录" in str(exc)
     else:
         raise AssertionError("expected ValueError")
+
+
+def test_force_review_creates_new_report(monkeypatch):
+    calls = []
+
+    def _post(*args, **kwargs):
+        calls.append(kwargs.get("json"))
+        return FakeResponse(True)
+
+    monkeypatch.setattr("app.supplier_risk.service.httpx.post", _post)
+    repo = FakeRepo()
+    repo.existing = {"id": 1, "finding": "已有报告", "eventId": "old"}
+    service, _, _ = _service(repo=repo)
+
+    result = service.review("S-001", 180, user_id=1, force=True)
+
+    assert result["reused"] is False
+    assert calls[0]["eventId"] != "old"
+
+
+def test_batch_review_high_risk(monkeypatch):
+    monkeypatch.setattr("app.supplier_risk.service.httpx.post",
+                        lambda *a, **k: FakeResponse(True))
+    service, _, _ = _service()
+
+    result = service.review_high_risk(180, 5, "critical", user_id=1)
+
+    assert result["count"] == 1
+    assert result["reviewed"] == 1
+    assert result["failed"] == 0
+    assert result["results"][0]["supplierCode"] == "S-001"
+    assert result["results"][0]["reused"] is False

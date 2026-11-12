@@ -312,12 +312,13 @@ def track_business(intent: str, target_ref: str | None = None) -> dict:
     from app.track.tools import TrackTools
 
     principal = current_principal()
+    dept_ids = None if principal.data_scope == "all" else (principal.dept_ids or [])
 
     service = TrackService(
         llm=build_llm(settings.llm_base_url, settings.llm_api_key,
                       settings.llm_model, settings.llm_timeout_seconds),
         tools=TrackTools(settings.ro_dsn, audit_client=_audit_client(),
-                         user_id=principal.user_id),
+                         user_id=principal.user_id, dept_ids=dept_ids),
         audit=_audit_client(),
         max_steps=10,
         total_timeout=30.0,
@@ -326,5 +327,4 @@ def track_business(intent: str, target_ref: str | None = None) -> dict:
         intent=intent,
         target_ref=target_ref,
         user_id=principal.user_id,
-        data_scope=principal.data_scope,
     )
