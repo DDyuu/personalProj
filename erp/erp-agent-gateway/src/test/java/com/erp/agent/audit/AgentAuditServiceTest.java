@@ -37,6 +37,11 @@ class AgentAuditServiceTest {
         }
 
         @Override
+        public Long findPendingActionByIdempotencyKey(String idempotencyKey) {
+            return null;
+        }
+
+        @Override
         public List<Map<String, Object>> findRuns(Long userId, int limit) {
             return List.of();
         }

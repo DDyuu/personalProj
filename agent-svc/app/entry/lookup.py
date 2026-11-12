@@ -105,7 +105,8 @@ class DbEntryLookup:
         base = (
             "SELECT pl.id AS po_line_id, pl.material_id, m.code AS material_code, "
             "       m.name AS material_name, pl.qty AS po_qty, pl.received_qty, pl.unit_price, "
-            "       GREATEST(similarity(m.name, %s), word_similarity(%s, m.name)) AS score "
+            "       GREATEST(public.similarity(m.name, %s), "
+            "public.word_similarity(%s, m.name)) AS score "
             "FROM erp.po_line pl JOIN erp.md_material m ON m.id = pl.material_id "
             "WHERE pl.po_id = %s"
         )

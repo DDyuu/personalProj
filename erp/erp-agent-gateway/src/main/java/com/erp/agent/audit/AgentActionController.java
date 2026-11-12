@@ -49,8 +49,27 @@ public class AgentActionController {
     public ActionResponse create(@RequestHeader("X-ERP-Internal-Token") String token,
                                  @RequestBody ActionRequest request) {
         requireToken(token);
+        String idempotencyKey = idempotencyKey(request.payload());
+        if (idempotencyKey != null) {
+            Long existing = repository.findPendingActionByIdempotencyKey(idempotencyKey);
+            if (existing != null) {
+                return new ActionResponse(existing);
+            }
+        }
         long id = repository.insertAction(request.runId(), request.actionType(), toJson(request.payload()));
         return new ActionResponse(id);
+    }
+
+    private String idempotencyKey(Map<String, Object> payload) {
+        if (payload == null) {
+            return null;
+        }
+        Object raw = payload.get("idempotencyKey");
+        if (raw == null) {
+            return null;
+        }
+        String key = String.valueOf(raw).trim();
+        return key.isEmpty() ? null : key;
     }
 
     @GetMapping("/actions/{id}")

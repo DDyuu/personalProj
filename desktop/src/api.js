@@ -79,6 +79,10 @@ export async function extractDocument(token, { fileName, contentType, contentBas
   });
 }
 
+export async function entryChat(token, body) {
+  return requestJson('/api/agent/entry/chat', { method: 'POST', token, body });
+}
+
 export async function listEntryActions(token, status = 'pending') {
   return requestJson(
     `/api/agent/entry/actions?status=${encodeURIComponent(status)}&limit=50`,

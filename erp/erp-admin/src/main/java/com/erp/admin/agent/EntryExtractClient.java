@@ -35,4 +35,15 @@ public class EntryExtractClient {
                 .retrieve()
                 .body(Map.class);
     }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> chat(Map<String, Object> payload) {
+        return client.post()
+                .uri("/entry/chat")
+                .header("X-ERP-Internal-Token", internalToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .retrieve()
+                .body(Map.class);
+    }
 }

@@ -72,4 +72,20 @@ class AgentActionControllerTest {
 
         verify(agentAuditRepository).insertAction(any(), eq("create_receipt_draft"), contains("PO-1"));
     }
+
+    @Test
+    void shouldReturnExistingActionForSameIdempotencyKey() throws Exception {
+        when(agentAuditRepository.findPendingActionByIdempotencyKey("key-1")).thenReturn(99L);
+
+        mockMvc.perform(post("/internal/agent/actions")
+                        .header("X-ERP-Internal-Token", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"runId\":\"" + UUID.randomUUID() + "\","
+                                + "\"actionType\":\"create_receipt_draft\","
+                                + "\"payload\":{\"idempotencyKey\":\"key-1\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(99));
+
+        verify(agentAuditRepository, never()).insertAction(any(), any(), any());
+    }
 }

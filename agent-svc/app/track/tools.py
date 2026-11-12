@@ -147,7 +147,8 @@ class TrackTools:
         if po_no:
             sql = (
                 "SELECT m.code AS material_code, m.name AS material_name, "
-                "       GREATEST(similarity(m.name, %s), word_similarity(%s, m.name)) AS score "
+                "       GREATEST(public.similarity(m.name, %s), "
+                "public.word_similarity(%s, m.name)) AS score "
                 "FROM erp.po_line pl JOIN erp.md_material m ON m.id = pl.material_id "
                 "JOIN erp.po_order po ON po.id = pl.po_id "
                 "WHERE po.po_no = %s "
@@ -158,7 +159,8 @@ class TrackTools:
         else:
             sql = (
                 "SELECT code AS material_code, name AS material_name, "
-                "       GREATEST(similarity(name, %s), word_similarity(%s, name)) AS score "
+                "       GREATEST(public.similarity(name, %s), "
+                "public.word_similarity(%s, name)) AS score "
                 "FROM erp.md_material "
                 "WHERE name ILIKE %s OR code ILIKE %s "
                 "ORDER BY score DESC LIMIT 10"

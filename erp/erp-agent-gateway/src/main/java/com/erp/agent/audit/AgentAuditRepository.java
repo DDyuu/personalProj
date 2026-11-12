@@ -14,5 +14,7 @@ public interface AgentAuditRepository {
 
     long insertAction(UUID runId, String actionType, String payloadJson);
 
+    Long findPendingActionByIdempotencyKey(String idempotencyKey);
+
     List<Map<String, Object>> findRuns(Long userId, int limit);
 }

@@ -149,8 +149,8 @@ def test_match_material_prefers_ilike_hit_and_clamps_limit(monkeypatch) -> None:
     assert matches[0].po_line.po_line_id == 11
     assert matches[0].score == 0.87
     sql, args = conn.calls[0]
-    assert "similarity(m.name, %s)" in sql
-    assert "word_similarity(%s, m.name)" in sql
+    assert "public.similarity(m.name, %s)" in sql
+    assert "public.word_similarity(%s, m.name)" in sql
     assert "pl.po_id = %s" in sql
     assert "m.name ILIKE %s OR m.code = %s" in sql
     assert args == ("六角螺栓", "六角螺栓", 7, "%六角螺栓%", "六角螺栓", 10)

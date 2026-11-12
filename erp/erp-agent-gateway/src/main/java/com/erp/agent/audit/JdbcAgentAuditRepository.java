@@ -53,6 +53,19 @@ public class JdbcAgentAuditRepository implements AgentAuditRepository {
     }
 
     @Override
+    public Long findPendingActionByIdempotencyKey(String idempotencyKey) {
+        List<Long> ids = jdbc.queryForList("""
+                SELECT id FROM erp.agent_action
+                WHERE action_type = 'create_receipt_draft'
+                  AND status = 'pending'
+                  AND payload->>'idempotencyKey' = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """, Long.class, idempotencyKey);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    @Override
     public List<Map<String, Object>> findRuns(Long userId, int limit) {
         return jdbc.queryForList("""
                 SELECT run_id, user_id, mode, intent, status, started_at, ended_at

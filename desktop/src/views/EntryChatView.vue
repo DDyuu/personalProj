@@ -1,0 +1,432 @@
+<template>
+  <div class="entry-chat">
+    <main ref="scrollBox" class="body">
+      <el-alert v-if="error" type="error" :title="error" :closable="false" />
+
+      <div v-if="!messages.length" class="intro">
+        <h3>对话式单据录入</h3>
+        <p>
+          上传或粘贴送货单，我会先识别字段，再逐项追问缺失或歧义信息；
+          补全后生成待确认草稿，只有你点击确认才会写入业务数据。
+        </p>
+      </div>
+
+      <div v-for="(message, index) in messages" :key="index"
+           class="msg" :class="message.role">
+        <div class="bubble">
+          <div class="text">{{ message.text }}</div>
+        </div>
+      </div>
+
+      <section v-if="questions.length" class="question-card">
+        <h4>待确认信息</h4>
+        <div v-for="question in questions" :key="question.id" class="question">
+          <label>{{ question.prompt }}</label>
+          <el-input v-if="question.kind === 'text'"
+                    v-model="answers[question.id]" :placeholder="question.placeholder || ''" />
+          <el-input v-else-if="question.kind === 'textarea'"
+                    v-model="answers[question.id]" type="textarea" :rows="3"
+                    :placeholder="question.placeholder || ''" />
+          <el-input-number v-else-if="question.kind === 'number'"
+                           v-model="answers[question.id]" :min="0" :precision="3"
+                           :max="question.max === undefined ? undefined : Number(question.max)"
+                           controls-position="right" style="width: 220px" />
+          <div v-else-if="question.kind === 'date'" class="date-row">
+            <el-date-picker v-model="answers[question.id]" type="date"
+                            value-format="YYYY-MM-DD" placeholder="选择日期" />
+            <el-button link type="primary" @click="answers[question.id] = today">今天</el-button>
+          </div>
+          <el-select v-else-if="question.kind === 'select'"
+                     v-model="answers[question.id]" filterable
+                     placeholder="请选择" style="width: 360px">
+            <el-option v-for="option in question.options || []" :key="option.value"
+                       :label="option.label" :value="option.value" />
+          </el-select>
+        </div>
+        <div>
+          <el-button type="primary" :loading="loading" @click="submitAnswers">
+            提交信息
+          </el-button>
+        </div>
+      </section>
+
+      <section v-if="draft" class="draft-card">
+        <div class="draft-head">
+          <h4>草稿预览</h4>
+          <el-tag v-if="actionId" type="warning" size="small">待确认动作 #{{ actionId }}</el-tag>
+        </div>
+        <el-descriptions :column="4" border size="small">
+          <el-descriptions-item label="采购单">{{ draft.poNo }}</el-descriptions-item>
+          <el-descriptions-item label="供应商">{{ draft.supplierName }}</el-descriptions-item>
+          <el-descriptions-item label="收货日期">{{ draft.receiptDate }}</el-descriptions-item>
+          <el-descriptions-item label="仓库">
+            {{ draft.warehouseCode || draft.warehouseName || '未识别' }}
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <el-alert v-if="draft.blockers" type="error" :closable="false"
+                  :title="`存在 ${draft.blockers} 个阻断项`" />
+        <el-alert v-for="issue in draft.headerIssues || []" :key="issue.code"
+                  :type="issue.severity === 'block' ? 'error' : 'warning'"
+                  :title="issue.message" :closable="false" />
+
+        <el-table :data="draft.lines" size="small" border max-height="320">
+          <el-table-column prop="lineNo" label="#" width="50" />
+          <el-table-column prop="materialCode" label="物料编码" width="110" />
+          <el-table-column prop="materialName" label="物料名称" min-width="150" />
+          <el-table-column prop="qty" label="数量" width="90" />
+          <el-table-column prop="unitPrice" label="单价" width="90" />
+          <el-table-column prop="batchNo" label="批次号" width="170" />
+          <el-table-column prop="remainingQty" label="剩余可收" width="100" />
+          <el-table-column label="级别" width="80">
+            <template #default="{ row }">
+              <el-tag :type="tagType(row.level)" size="small">{{ row.level }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="说明" min-width="180">
+            <template #default="{ row }">{{ issuesText(row) }}</template>
+          </el-table-column>
+        </el-table>
+
+        <div v-if="actionId && !grn" class="draft-actions">
+          <el-button type="primary" :loading="approving"
+                     :disabled="draft.blockers > 0" @click="approve">
+            确认生成入库单
+          </el-button>
+          <el-button :disabled="approving" @click="reject">驳回</el-button>
+        </div>
+
+        <el-alert v-if="grn" type="success" :closable="false"
+                  :title="`已生成 ${grn.grnNo}（草稿），过账后才会写入库存`" />
+        <el-button v-if="grn && !grn.posted" type="success" :loading="posting" @click="post">
+          过账入库
+        </el-button>
+      </section>
+    </main>
+
+    <footer class="composer">
+      <div class="source-row">
+        <el-upload ref="uploadRef" action="#" :auto-upload="false"
+                   :show-file-list="false" :on-change="onFileChange"
+                   accept=".txt,.md,.csv,.pdf,.png,.jpg,.jpeg">
+          <el-button :disabled="loading">上传单据</el-button>
+        </el-upload>
+        <el-input v-model="pasted" type="textarea" :rows="2"
+                  placeholder="或粘贴送货单文本，例如：PO-2026-0001 / 六角螺栓 M8 100"
+                  style="flex: 1" />
+        <el-button type="primary" :loading="loading" @click="startPasted">开始识别</el-button>
+        <el-button v-if="messages.length" @click="reset">重新开始</el-button>
+      </div>
+    </footer>
+  </div>
+</template>
+
+<script setup>
+import { nextTick, onMounted, ref, watch } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  approveEntryAction, entryChat, postGrn, rejectEntryAction
+} from '../api';
+
+const props = defineProps({ session: { type: Object, required: true } });
+
+const storageKey = `entry-chat:${props.session.userId}`;
+const today = new Date().toISOString().slice(0, 10);
+
+const uploadRef = ref(null);
+const scrollBox = ref(null);
+const pasted = ref('');
+const messages = ref([]);
+const questions = ref([]);
+const answers = ref({});
+const session = ref(null);
+const draft = ref(null);
+const actionId = ref(null);
+const grn = ref(null);
+const loading = ref(false);
+const approving = ref(false);
+const posting = ref(false);
+const error = ref('');
+
+onMounted(restore);
+watch([messages, questions, session, draft, actionId, grn], persist, { deep: true });
+
+function persist() {
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify({
+      messages: messages.value,
+      questions: questions.value,
+      answers: answers.value,
+      session: session.value,
+      draft: draft.value,
+      actionId: actionId.value,
+      grn: grn.value
+    }));
+  } catch {
+    // 忽略存储配额错误，不影响当前会话
+  }
+}
+
+function restore() {
+  try {
+    const raw = sessionStorage.getItem(storageKey);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    messages.value = data.messages || [];
+    questions.value = data.questions || [];
+    answers.value = data.answers || {};
+    session.value = data.session || null;
+    draft.value = data.draft || null;
+    actionId.value = data.actionId || null;
+    grn.value = data.grn || null;
+  } catch {
+    sessionStorage.removeItem(storageKey);
+  }
+}
+
+function reset() {
+  messages.value = [];
+  questions.value = [];
+  answers.value = {};
+  session.value = null;
+  draft.value = null;
+  actionId.value = null;
+  grn.value = null;
+  pasted.value = '';
+  error.value = '';
+  sessionStorage.removeItem(storageKey);
+}
+
+function tagType(level) {
+  if (level === 'block') return 'danger';
+  if (level === 'warn') return 'warning';
+  if (level === 'info') return 'info';
+  return 'success';
+}
+
+function issuesText(row) {
+  return (row.issues || []).map((item) => item.message).join('；') || '—';
+}
+
+function readBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = String(reader.result || '');
+      resolve(raw.includes(',') ? raw.slice(raw.indexOf(',') + 1) : raw);
+    };
+    reader.onerror = () => reject(new Error('读取文件失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function toBase64Utf8(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function guessType(name) {
+  const lower = (name || '').toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return 'text/plain';
+}
+
+async function onFileChange(uploadFile) {
+  const file = uploadFile.raw;
+  if (!file) return;
+  try {
+    const contentBase64 = await readBase64(file);
+    await start({
+      fileName: file.name,
+      contentType: guessType(file.name),
+      contentBase64
+    }, `上传单据：${file.name}`);
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    uploadRef.value?.clearFiles();
+  }
+}
+
+async function startPasted() {
+  const text = pasted.value.trim();
+  if (!text) {
+    error.value = '请先粘贴送货单文本';
+    return;
+  }
+  await start({
+    fileName: 'pasted.txt',
+    contentType: 'text/plain',
+    contentBase64: toBase64Utf8(text)
+  }, '粘贴送货单文本');
+}
+
+async function start(payload, label) {
+  loading.value = true;
+  error.value = '';
+  questions.value = [];
+  answers.value = {};
+  messages.value.push({ role: 'user', text: label });
+  try {
+    const data = await entryChat(props.session.token, {
+      action: 'start',
+      fileName: payload.fileName,
+      contentType: payload.contentType,
+      contentBase64: payload.contentBase64
+    });
+    applyResponse(data);
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    loading.value = false;
+    await scrollToBottom();
+  }
+}
+
+function applyResponse(data) {
+  session.value = data.session;
+  draft.value = data.draft;
+  actionId.value = data.actionId;
+  questions.value = data.questions || [];
+  answers.value = {};
+  messages.value.push({ role: 'assistant', text: data.message });
+  pasted.value = '';
+}
+
+function answerLabel(question, value) {
+  const option = (question.options || []).find((item) => item.value === value);
+  return option ? option.label : String(value);
+}
+
+async function submitAnswers() {
+  for (const question of questions.value) {
+    const value = answers.value[question.id];
+    if (value === undefined || value === null || value === '') {
+      error.value = `请填写：${question.prompt}`;
+      return;
+    }
+  }
+  loading.value = true;
+  error.value = '';
+  const summary = questions.value
+    .map((question) => `${question.prompt} ${answerLabel(question, answers.value[question.id])}`)
+    .join('；');
+  messages.value.push({ role: 'user', text: summary });
+  const payload = { ...answers.value };
+  questions.value = [];
+  try {
+    const data = await entryChat(props.session.token, {
+      action: 'answer',
+      session: session.value,
+      answers: payload
+    });
+    applyResponse(data);
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    loading.value = false;
+    await scrollToBottom();
+  }
+}
+
+async function approve() {
+  approving.value = true;
+  error.value = '';
+  try {
+    const body = {
+      receiptDate: draft.value.receiptDate,
+      warehouseId: draft.value.warehouseId,
+      lines: draft.value.lines.map((line) => ({
+        poLineId: line.poLineId,
+        materialId: line.materialId,
+        materialCode: line.materialCode,
+        qty: Number(line.qty),
+        unitPrice: line.unitPrice == null ? null : Number(line.unitPrice),
+        batchNo: line.batchNo || null
+      }))
+    };
+    const result = await approveEntryAction(props.session.token, actionId.value, body);
+    grn.value = result;
+    messages.value.push({
+      role: 'assistant',
+      text: `已生成入库单 ${result.grnNo}（草稿），过账后才会写入库存。`
+    });
+    ElMessage.success(`已生成入库单 ${result.grnNo}`);
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    approving.value = false;
+    await scrollToBottom();
+  }
+}
+
+async function reject() {
+  try {
+    const { value } = await ElMessageBox.prompt('驳回理由', '驳回待确认动作', {
+      inputPlaceholder: '例如：数量与实物不符',
+      inputValidator: (v) => (v && v.trim() ? true : '请填写理由')
+    });
+    await rejectEntryAction(props.session.token, actionId.value, value.trim());
+    messages.value.push({ role: 'assistant', text: `已驳回：${value.trim()}` });
+    actionId.value = null;
+    grn.value = null;
+    ElMessage.success('已驳回');
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') error.value = e.message;
+  } finally {
+    await scrollToBottom();
+  }
+}
+
+async function post() {
+  posting.value = true;
+  error.value = '';
+  try {
+    await postGrn(props.session.token, grn.value.grnId);
+    grn.value = { ...grn.value, posted: true };
+    messages.value.push({ role: 'assistant', text: `入库单 ${grn.value.grnNo} 已过账。` });
+    ElMessage.success('过账完成');
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    posting.value = false;
+    await scrollToBottom();
+  }
+}
+
+async function scrollToBottom() {
+  await nextTick();
+  if (scrollBox.value) {
+    scrollBox.value.scrollTop = scrollBox.value.scrollHeight;
+  }
+}
+</script>
+
+<style scoped>
+.entry-chat { display: flex; flex-direction: column; height: 100%; }
+.body { flex: 1; min-height: 0; overflow: auto; padding: 20px; display: flex;
+        flex-direction: column; gap: 12px; }
+.intro h3 { margin: 0 0 8px; font-size: 16px; }
+.intro p { margin: 0; color: #666; font-size: 13px; line-height: 1.7; max-width: 760px; }
+.msg { display: flex; }
+.msg.user { justify-content: flex-end; }
+.msg.assistant { justify-content: flex-start; }
+.bubble { max-width: 76%; padding: 10px 14px; border-radius: 10px;
+          background: #f5f6f8; font-size: 14px; line-height: 1.7; }
+.msg.user .bubble { background: #e8f3ff; }
+.text { white-space: pre-wrap; word-break: break-word; }
+.question-card, .draft-card { border: 1px solid #eee; border-radius: 8px;
+                              padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.question-card h4, .draft-card h4 { margin: 0; font-size: 15px; }
+.question { display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
+.question label { font-size: 13px; color: #444; }
+.date-row { display: flex; align-items: center; gap: 12px; }
+.draft-head { display: flex; justify-content: space-between; align-items: center; }
+.draft-actions { display: flex; gap: 12px; }
+.composer { border-top: 1px solid #eee; padding: 12px 20px; }
+.source-row { display: flex; gap: 12px; align-items: flex-start; }
+</style>
