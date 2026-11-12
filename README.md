@@ -11,7 +11,7 @@
 3. **列级敏感白名单**：`meta.column_catalog.is_sensitive` 标记敏感列（如金额类），语义目录与 MCP 资源在向模型暴露结构前就剔除敏感列，工具返回结果同样脱敏。
 4. **写操作不交给模型**：Agent 侧没有业务表写权限，写通道只有一条——调用 Java 工具 API 创建「草稿 / 待确认动作」，由人在桌面端确认后才进入真实业务事务；应付三单匹配的 5% / 10% 价差阈值写死在 Java 确定性代码里，不交给模型判断。
 5. **确定性流水线与 Agent 循环分界**：异常归因先用 SQL 规则引擎做确定性筛选，命中才进入 LangGraph 归因子图；单据抽取先走规则校验与主数据映射，LLM 只负责抽取本身。
-6. **可验证的评测证据**：Java 单测 127 个用例、Python 单测 315 个用例（1 个集成用例默认跳过），另有归因 10/10、抽取 8/8、追踪 6/6、供应商风险 5/5 四套离线评测脚本。
+6. **可验证的评测证据**：Java 单测 127 个用例、Python 单测 316 个用例（1 个集成用例默认跳过），另有归因 10/10、抽取 8/8、追踪 6/6、供应商风险 5/5 四套离线评测脚本。
 
 ## 功能总览
 
@@ -76,6 +76,10 @@ docker exec erp-postgres psql -U erp_admin -d erp -f /docker-entrypoint-initdb.d
 
 全部容器起来后，浏览器直接访问 `http://127.0.0.1:5173`（nginx 托管渲染层并反代 `/api`，无需 Electron），或继续用 Electron 桌面端连接 `http://127.0.0.1:8080`。
 
+> 采购助手、供应商风险等 Agent 能力需要真实模型。全容器启动时可在 `deploy/.env` 填写
+> `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`，或在启动前通过环境变量注入；
+> 留空时 Agent 使用 FakeLLM：采购助手返回 503，其余能力仍会生成兜底报告。
+
 ### 方式 B：本地开发模式（Java / agent-svc / 桌面端分开跑）
 
 ```powershell
@@ -139,7 +143,7 @@ cd erp
 mvn -q test
 cd ..
 
-# Python 单测（315 个用例，1 个集成用例默认跳过）
+# Python 单测（316 个用例，1 个集成用例默认跳过）
 cd agent-svc
 pip install ".[dev]"
 python -m pytest -q

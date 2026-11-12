@@ -188,3 +188,31 @@ def test_missing_model_returns_error():
 
     assert outcome["status"] == "error"
     assert "未配置模型" in outcome["error"]
+
+
+def test_recursion_limit_returns_partial_answer(monkeypatch):
+    class GraphRecursionError(Exception):
+        pass
+
+    class _LoopingAgent:
+        def invoke(self, *_args, **_kwargs):
+            raise GraphRecursionError("Recursion limit reached")
+
+    monkeypatch.setattr("app.assistant.agent.create_react_agent",
+                        lambda *args, **kwargs: _LoopingAgent())
+
+    outcome = run_assistant(
+        question="最近的采购单有哪些逾期风险？",
+        history=[],
+        principal=_principal(),
+        roles=["buyer"],
+        run_id="run-7",
+        model=ScriptedChatModel(replies=[AIMessage(content="不会用到")]),
+        deps=_deps(),
+        audit=AuditClient("", ""),
+        timeout=5,
+    )
+
+    assert outcome["status"] == "partial"
+    assert "缩小问题范围" in outcome["answer"]
+    assert outcome["error"] is None

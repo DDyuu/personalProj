@@ -116,10 +116,13 @@ def run_assistant(question: str, history: list[dict] | None,
     messages = _history_messages(
         history, settings.assistant_history_turns,
         settings.assistant_history_max_chars) + [HumanMessage(content=question)]
-    config = {"recursion_limit": settings.assistant_max_steps * 2 + 1}
+    # ReAct 一轮通常包含 agent + tools 两次状态迁移；给足工具轮次，
+    # 避免宽泛问题因为并行工具调用很快撞到递归上限。
+    config = {"recursion_limit": max(25, settings.assistant_max_steps * 4 + 1)}
 
     status = "ok"
     error: str | None = None
+    partial = False
     result: dict[str, Any] = {}
     # 不用 with：超时后不能等线程结束，否则整体超时形同虚设。
     # 工具入口会检查 deadline，避免后台线程继续打数据库。
@@ -131,12 +134,21 @@ def run_assistant(question: str, history: list[dict] | None,
         status = "timeout"
         error = "助手响应超时，请缩小问题范围后重试"
     except Exception as exc:  # noqa: BLE001
-        status = "error"
-        error = f"{type(exc).__name__}: {exc}"
+        if type(exc).__name__ == "GraphRecursionError":
+            status = "partial"
+            partial = True
+        else:
+            status = "error"
+            error = f"{type(exc).__name__}: {exc}"
     finally:
         pool.shutdown(wait=False)
 
     answer = _last_answer(result.get("messages") or []) if status == "ok" else ""
+    if partial:
+        answer = (
+            "查询步骤已达到上限，已获取部分数据但未能生成完整结论。"
+            "请缩小问题范围（例如指定采购单号、时间范围或供应商）后重试。"
+        )
     return {
         "run_id": run_id,
         "answer": answer,

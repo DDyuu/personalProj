@@ -30,7 +30,11 @@ EVENT_TYPE = "supplier.risk.review"
 
 
 def load_skill_md() -> str:
-    return SKILL_PATH.read_text(encoding="utf-8")
+    try:
+        return SKILL_PATH.read_text(encoding="utf-8")
+    except OSError:
+        logger.warning("supplier risk skill missing: %s", SKILL_PATH)
+        return ""
 
 
 def _event_uuid(supplier_code: str, days: int, event_id: str | None) -> uuid.UUID:
