@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     attribution_price_warn_pct: float = 5.0
     attribution_price_block_pct: float = 10.0
 
+    # 对话式采购助手
+    assistant_max_steps: int = 6
+    assistant_total_timeout: int = 45
+    assistant_history_turns: int = 6
+    assistant_history_max_chars: int = 4000
+
     @property
     def kb_rw_dsn(self) -> str:
         return (

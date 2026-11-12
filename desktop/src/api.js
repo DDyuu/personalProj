@@ -36,6 +36,14 @@ export async function ask(token, question) {
   return response.json();
 }
 
+export async function assistantChat(token, question, history = []) {
+  return requestJson('/api/agent/assistant', {
+    method: 'POST',
+    token,
+    body: { question, history }
+  });
+}
+
 async function requestJson(path, { method = 'GET', token, body } = {}) {
   const response = await fetch(`${backendUrl}${path}`, {
     method,

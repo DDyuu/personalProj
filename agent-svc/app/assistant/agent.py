@@ -1,0 +1,150 @@
+"""对话式采购助手：LangGraph ReAct Agent 负责选工具与判断结束。
+
+执行层仍然是项目的只读工具：语义视图、权限注入、审计都在工具内部完成。
+超时用线程池兜底；工具入口检查 deadline，避免超时后继续打数据库。
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from typing import Any
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langgraph.prebuilt import create_react_agent
+
+from app.assistant.context import AssistantContext, as_dict
+from app.assistant.model import OpenAICompatibleChatModel
+from app.assistant.tools import AssistantDeps, build_deps, build_tools
+from app.audit.client import AuditClient
+from app.config import settings
+from app.mcp.principal import Principal
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = """你是 ERP 采购助手，服务采购员与管理员，只负责只读查询与分析。
+
+工作规则：
+1. 先调用工具获取事实，禁止编造单号、数量、日期和供应商。
+2. 回答必须基于工具返回结果；数据不足时明确说明缺少什么，不要猜测。
+3. 涉及制度、审批权限、处置建议时，先调用 search_policy，并在回答中引用
+   doc_code 与 section；没有检索到条款就说没有找到，不要虚构条款。
+4. 不输出 SQL，用业务语言给结论，必要时列出关键数据。
+5. 不能执行任何写操作；发现需要写操作时，提示用户走对应的业务页面。
+
+可用语义视图（query_semantic 的 view 参数，不带 sem. 前缀）：
+- v_purchase_order：采购订单头（供应商、下单日期、预计到货、状态）
+- v_inventory_batch：在库批次（物料、在库数量、库龄）
+- v_inventory_turnover：按月物料库存周转率
+- v_material_slow_moving：呆滞物料
+- v_ap_invoice：应付发票头
+- v_ap_accrual：应付暂估
+
+按单号查询优先用 get_purchase_order / get_grn；库存动作用
+get_inventory_batches / get_stock_movement；物料名称不确定时先 match_material。"""
+
+
+def _content(message: BaseMessage) -> str:
+    content = getattr(message, "content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and isinstance(block.get("text"), str):
+                parts.append(block["text"])
+        return "".join(parts)
+    return str(content)
+
+
+def _history_messages(history: list[dict] | None, turns: int,
+                      max_chars: int) -> list[BaseMessage]:
+    items = list(history or [])[-(turns * 2):]
+    messages: list[BaseMessage] = []
+    for item in items:
+        role = item.get("role") if isinstance(item, dict) else ""
+        content = item.get("content") if isinstance(item, dict) else ""
+        if role not in ("user", "assistant") or not content:
+            continue
+        text = str(content)[:1000]
+        messages.append(HumanMessage(content=text) if role == "user"
+                        else AIMessage(content=text))
+    while len(messages) > 1 and sum(len(_content(m)) for m in messages) > max_chars:
+        messages.pop(0)
+    return messages
+
+
+def _last_answer(messages: list[BaseMessage]) -> str:
+    for message in reversed(messages):
+        if isinstance(message, AIMessage) and not message.tool_calls:
+            text = _content(message).strip()
+            if text:
+                return text
+    return ""
+
+
+def run_assistant(question: str, history: list[dict] | None,
+                  principal: Principal, roles: list[str], run_id: str,
+                  model: OpenAICompatibleChatModel | None,
+                  deps: AssistantDeps | None = None,
+                  audit: AuditClient | None = None,
+                  timeout: float | None = None) -> dict[str, Any]:
+    timeout = float(timeout or settings.assistant_total_timeout)
+    ctx = AssistantContext(
+        principal=principal,
+        run_id=run_id,
+        audit=audit or AuditClient(settings.erp_base_url, settings.erp_internal_token),
+        deadline=time.monotonic() + timeout,
+    )
+    deps = deps or build_deps(principal, run_id)
+    tools = build_tools(ctx, deps, roles)
+
+    if model is None:
+        return {"run_id": run_id, "answer": "", "citations": [],
+                "tool_calls": [], "status": "error",
+                "error": "未配置模型，无法使用采购助手"}
+
+    agent = create_react_agent(
+        model, tools,
+        prompt=SystemMessage(content=SYSTEM_PROMPT),
+        version="v2",
+    )
+    messages = _history_messages(
+        history, settings.assistant_history_turns,
+        settings.assistant_history_max_chars) + [HumanMessage(content=question)]
+    config = {"recursion_limit": settings.assistant_max_steps * 2 + 1}
+
+    status = "ok"
+    error: str | None = None
+    result: dict[str, Any] = {}
+    # 不用 with：超时后不能等线程结束，否则整体超时形同虚设。
+    # 工具入口会检查 deadline，避免后台线程继续打数据库。
+    pool = ThreadPoolExecutor(max_workers=1)
+    future = pool.submit(agent.invoke, {"messages": messages}, config)
+    try:
+        result = future.result(timeout=timeout)
+    except FutureTimeout:
+        status = "timeout"
+        error = "助手响应超时，请缩小问题范围后重试"
+    except Exception as exc:  # noqa: BLE001
+        status = "error"
+        error = f"{type(exc).__name__}: {exc}"
+    finally:
+        pool.shutdown(wait=False)
+
+    answer = _last_answer(result.get("messages") or []) if status == "ok" else ""
+    return {
+        "run_id": run_id,
+        "answer": answer,
+        "citations": [
+            {"type": c.type, "ref": c.ref, "note": c.note, "content": c.content}
+            for c in ctx.citations[:6]
+        ],
+        "tool_calls": [as_dict(record) for record in ctx.records],
+        "status": status,
+        "error": (error or "")[:300] or None,
+    }

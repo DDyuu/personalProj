@@ -1,0 +1,99 @@
+package com.erp.admin.agent;
+
+import com.erp.admin.security.DataScopeResolver;
+import com.erp.admin.security.LoginUser;
+import com.erp.admin.security.UserMapper;
+import com.erp.agent.audit.AgentAuditService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 采购助手入口。
+ *
+ * 与 NL2SQL 的区别：这里只创建 run，不补记伪造的 tool_call；
+ * 真实工具调用由 Python 侧在同一个 run_id 下按 seq 写入。
+ */
+@RestController
+@RequestMapping("/api/agent/assistant")
+public class AgentAssistantController {
+
+    public record ChatMessage(String role, String content) {
+    }
+
+    public record AssistantRequest(String question, List<ChatMessage> history) {
+    }
+
+    private final AgentAssistantClient client;
+    private final DataScopeResolver dataScopeResolver;
+    private final UserMapper userMapper;
+    private final AgentAuditService auditService;
+
+    public AgentAssistantController(AgentAssistantClient client,
+                                    DataScopeResolver dataScopeResolver,
+                                    UserMapper userMapper,
+                                    AgentAuditService auditService) {
+        this.client = client;
+        this.dataScopeResolver = dataScopeResolver;
+        this.userMapper = userMapper;
+        this.auditService = auditService;
+    }
+
+    @PostMapping(value = "", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String chat(@RequestBody AssistantRequest request, Authentication authentication) {
+        if (request.question() == null || request.question().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "question 不能为空");
+        }
+
+        Long userId = (Long) authentication.getPrincipal();
+        Map<String, Object> row = userMapper.findById(userId);
+        if (row == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "用户不存在");
+        }
+
+        Long deptId = row.get("dept_id") == null ? null : ((Number) row.get("dept_id")).longValue();
+        LoginUser user = dataScopeResolver.resolve(userId,
+                String.valueOf(row.get("user_name")),
+                String.valueOf(row.get("nick_name")), deptId);
+        List<String> roles = userMapper.findRoleKeys(userId);
+
+        UUID runId = UUID.randomUUID();
+        auditService.startRun(runId, userId, "interactive");
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("run_id", runId.toString());
+        payload.put("question", request.question());
+        payload.put("history", request.history() == null ? List.of() : request.history());
+        payload.put("user_id", userId);
+        payload.put("user_name", user.userName());
+        payload.put("dept_ids", user.deptIds());
+        payload.put("data_scope", user.dataScope());
+        payload.put("roles", roles);
+
+        try {
+            return client.chat(payload);
+        } catch (ResourceAccessException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "agent-svc 连接失败：" + e.getMessage());
+        } catch (RestClientResponseException e) {
+            HttpStatus status = e.getStatusCode().value() == 504
+                    ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.UNPROCESSABLE_ENTITY;
+            throw new ResponseStatusException(status, e.getResponseBodyAsString());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "采购助手执行失败：" + e.getMessage());
+        }
+    }
+}

@@ -19,11 +19,9 @@ import httpx
 from app.audit.client import AuditClient
 from app.config import settings
 from app.mcp.principal import Principal, current_principal
-from app.mcp.query import build_semantic_query
 from app.semantic.catalog import cached_catalog
 from app.semantic.executor import execute
-from app.semantic.guard import validate_sql
-from app.semantic.scope import apply_scope
+from app.semantic.read import read_scoped
 
 logger = logging.getLogger(__name__)
 
@@ -98,16 +96,9 @@ def _safe_tool_call(client: AuditClient, run_id: str, principal: Principal,
 
 def _read(principal: Principal, view: str, filters: list[dict], columns: list[str] | None,
           order_by: str | None, limit: int) -> dict:
-    tables, _ = cached_catalog(settings.meta_dsn)
-    sql = build_semantic_query(view, filters, columns, order_by, limit, tables, settings.max_rows)
-    guarded = validate_sql(sql)
-    # 权限列按完整目录构建：apply_scope 遇到目录里没有的视图会直接拒绝
-    scope_columns = {f"sem.{table.table_name}": table.row_scope_column for table in tables}
-    dept_ids = None if principal.data_scope == "all" else (principal.dept_ids or [])
-    scoped = apply_scope(guarded.sql, scope_columns, dept_ids)
-    result = execute(settings.ro_dsn, scoped, settings.max_rows)
-    return {"view": view, "sql": scoped, "columns": result.columns,
-            "rows": result.rows, "truncated": result.truncated}
+    # 读取逻辑抽到 app.semantic.read，MCP 与对话式助手共用同一套权限口径
+    return read_scoped(principal, view, filters, columns, order_by, limit,
+                       catalog_fn=cached_catalog, execute_fn=execute)
 
 
 def _normalize(filters: list[Filter | dict] | None) -> list[dict]:

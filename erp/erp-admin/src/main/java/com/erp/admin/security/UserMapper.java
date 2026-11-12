@@ -39,6 +39,14 @@ public class UserMapper {
                 String.class, userId);
     }
 
+    public List<String> findRoleKeys(Long userId) {
+        return jdbc.queryForList(
+                "SELECT r.role_key FROM erp.sys_role r "
+                        + "JOIN erp.sys_user_role ur ON ur.role_id = r.role_id "
+                        + "WHERE ur.user_id = ? AND r.status = '0' AND r.del_flag = '0'",
+                String.class, userId);
+    }
+
     public List<Long> findRoleDeptIds(Long userId) {
         return jdbc.queryForList(
                 "SELECT DISTINCT rd.dept_id FROM erp.sys_role_dept rd "

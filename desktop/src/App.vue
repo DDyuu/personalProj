@@ -6,6 +6,8 @@
         <span class="who">{{ who }}</span>
         <el-button size="small" :type="tab === 'chat' ? 'primary' : ''"
                    @click="tab = 'chat'">智能问数</el-button>
+        <el-button size="small" :type="tab === 'assistant' ? 'primary' : ''"
+                   @click="tab = 'assistant'">采购助手</el-button>
         <el-button size="small" :type="tab === 'entry' ? 'primary' : ''"
                    @click="tab = 'entry'">单据录入</el-button>
         <el-button size="small" :type="tab === 'track' ? 'primary' : ''"
@@ -17,6 +19,7 @@
     </header>
     <div class="view">
       <ChatView v-show="tab === 'chat'" :session="session" />
+      <AssistantView v-if="tab === 'assistant'" :session="session" />
       <EntryView v-if="tab === 'entry'" :session="session" />
       <TrackView v-if="tab === 'track'" :session="session" />
       <ApView v-if="tab === 'ap'" :session="session" />
@@ -28,6 +31,7 @@
 import { computed, onMounted, ref } from 'vue';
 import LoginView from './views/LoginView.vue';
 import ChatView from './views/ChatView.vue';
+import AssistantView from './views/AssistantView.vue';
 import EntryView from './views/EntryView.vue';
 import TrackView from './views/TrackView.vue';
 import ApView from './views/ApView.vue';
