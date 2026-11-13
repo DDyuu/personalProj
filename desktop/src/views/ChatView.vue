@@ -192,27 +192,22 @@ async function copySql() {
 
 .ask-panel {
   position: relative;
-  padding: 28px 30px 24px;
+  padding: 26px 28px 22px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(135deg, rgba(255, 253, 248, 0.97), rgba(247, 242, 232, 0.9));
-  box-shadow: var(--shadow);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
 .ask-panel::after {
-  content: "SQL";
+  content: "";
   position: absolute;
-  right: -8px;
-  bottom: -54px;
-  color: rgba(177, 90, 42, 0.055);
-  font-family: var(--font-display);
-  font-size: 170px;
-  font-weight: 700;
-  letter-spacing: -0.05em;
-  line-height: 1;
-  pointer-events: none;
+  top: 0;
+  left: 28px;
+  right: 28px;
+  height: 2px;
+  background: var(--accent);
 }
 
 .ask-top {
@@ -226,20 +221,20 @@ async function copySql() {
 
 .ask-top h2 {
   margin: 8px 0 0;
-  font-size: 30px;
-  line-height: 1.1;
+  font-size: 28px;
+  line-height: 1.12;
 }
 
 .ask-badge {
   flex: 0 0 auto;
-  padding: 6px 10px;
-  border: 1px solid rgba(177, 90, 42, 0.28);
-  border-radius: 999px;
-  background: var(--accent-soft);
+  padding: 5px 9px;
+  border: 1px solid rgba(30, 64, 175, 0.22);
+  border-radius: 5px;
+  background: rgba(30, 64, 175, 0.06);
   color: var(--accent-deep);
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.12em;
+  font-size: 9px;
+  letter-spacing: 0.1em;
 }
 
 .ask {
@@ -322,8 +317,8 @@ async function copySql() {
   display: flex;
   flex-direction: column;
   gap: 0;
-  border: 1px solid rgba(29, 34, 26, 0.55);
-  border-radius: 11px;
+  border: 1px solid var(--ink-800);
+  border-radius: 8px;
   overflow: hidden;
 }
 
@@ -332,28 +327,28 @@ async function copySql() {
   justify-content: space-between;
   align-items: center;
   padding: 8px 14px;
-  background: #171a15;
-  color: rgba(255, 250, 242, 0.55);
+  background: var(--ink-900);
+  color: rgba(226, 232, 240, 0.6);
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
+  font-size: 9px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .sql-head button {
   padding: 3px 9px;
-  border: 1px solid rgba(255, 250, 242, 0.18);
-  border-radius: 999px;
+  border: 1px solid rgba(226, 232, 240, 0.2);
+  border-radius: 4px;
   background: transparent;
-  color: rgba(255, 250, 242, 0.7);
+  color: rgba(226, 232, 240, 0.75);
   font-family: var(--font-body);
   font-size: 10.5px;
   cursor: pointer;
 }
 
 .sql-head button:hover {
-  border-color: var(--accent);
-  color: #f2c4a6;
+  border-color: #93c5fd;
+  color: #bfdbfe;
 }
 
 .sql-block .code-block {
@@ -373,8 +368,8 @@ async function copySql() {
   gap: 10px;
   padding: 12px 14px;
   border: 1px dashed var(--line-strong);
-  border-radius: 11px;
-  background: rgba(255, 253, 248, 0.34);
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--muted);
   font-size: 11.5px;
 }

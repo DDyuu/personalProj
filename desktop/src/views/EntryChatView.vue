@@ -491,27 +491,22 @@ async function scrollToBottom() {
 
 .intro {
   position: relative;
-  padding: 30px 32px 26px;
+  padding: 28px 30px 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(620px 320px at 92% -18%, rgba(177, 90, 42, 0.12), transparent 62%),
-    linear-gradient(135deg, rgba(255, 253, 248, 0.96), rgba(247, 242, 232, 0.9));
-  box-shadow: var(--shadow);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
 .intro::after {
-  content: "02";
+  content: "";
   position: absolute;
-  right: 18px;
-  bottom: -58px;
-  color: rgba(177, 90, 42, 0.055);
-  font-family: var(--font-display);
-  font-size: 190px;
-  font-weight: 700;
-  line-height: 1;
-  pointer-events: none;
+  top: 0;
+  left: 30px;
+  right: 30px;
+  height: 2px;
+  background: var(--accent);
 }
 
 .intro-top {
@@ -587,16 +582,16 @@ async function scrollToBottom() {
 }
 
 .msg-avatar {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
   display: grid;
   place-items: center;
   margin-top: 18px;
-  border-radius: 50%;
+  border-radius: 6px;
   background: var(--ink-800);
-  color: #f4e9da;
-  font-family: var(--font-display);
+  color: #e2e8f0;
+  font-family: var(--font-body);
   font-size: 11px;
   font-weight: 600;
 }
@@ -637,16 +632,16 @@ async function scrollToBottom() {
 .bubble {
   padding: 12px 15px;
   border: 1px solid var(--line);
-  border-radius: 4px 14px 14px 14px;
-  background: rgba(255, 253, 248, 0.88);
+  border-radius: 4px 12px 12px 12px;
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
   font-size: 13.5px;
   line-height: 1.75;
 }
 
 .msg.user .bubble {
-  border-color: rgba(177, 90, 42, 0.24);
-  border-radius: 14px 4px 14px 14px;
+  border-color: rgba(30, 64, 175, 0.22);
+  border-radius: 12px 4px 12px 12px;
   background: var(--accent-soft);
 }
 
@@ -699,7 +694,7 @@ async function scrollToBottom() {
 }
 
 .draft-card {
-  border-color: rgba(177, 90, 42, 0.22);
+  border-color: rgba(30, 64, 175, 0.22);
 }
 
 .card-head {

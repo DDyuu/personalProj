@@ -161,7 +161,7 @@ const rendered = computed(() => {
 .markdown :deep(a) {
   color: var(--accent-deep);
   text-decoration: underline;
-  text-decoration-color: rgba(177, 90, 42, 0.35);
+  text-decoration-color: rgba(30, 64, 175, 0.35);
   text-underline-offset: 3px;
 }
 
@@ -172,7 +172,7 @@ const rendered = computed(() => {
 .markdown :deep(code) {
   padding: 1px 5px;
   border-radius: 4px;
-  background: rgba(29, 34, 26, 0.065);
+  background: rgba(15, 23, 42, 0.06);
   color: var(--accent-deep);
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -181,9 +181,9 @@ const rendered = computed(() => {
 .markdown :deep(pre) {
   margin: 10px 0;
   padding: 12px 14px;
-  border-radius: 9px;
-  background: #1d211b;
-  color: #e8e2d4;
+  border-radius: 8px;
+  background: var(--ink-900);
+  color: #e2e8f0;
   font-size: 11.5px;
   line-height: 1.65;
   overflow-x: auto;
@@ -201,8 +201,8 @@ const rendered = computed(() => {
   margin: 10px 0;
   padding: 4px 14px;
   border-left: 3px solid var(--accent);
-  border-radius: 0 8px 8px 0;
-  background: rgba(177, 90, 42, 0.06);
+  border-radius: 0 6px 6px 0;
+  background: rgba(30, 64, 175, 0.055);
   color: var(--muted);
 }
 
@@ -230,7 +230,7 @@ const rendered = computed(() => {
 }
 
 .markdown :deep(th) {
-  background: rgba(29, 34, 26, 0.045);
+  background: rgba(15, 23, 42, 0.04);
   color: var(--muted);
   font-size: 10.5px;
   font-weight: 600;
@@ -239,7 +239,7 @@ const rendered = computed(() => {
 }
 
 .markdown :deep(tr:nth-child(even) td) {
-  background: rgba(255, 253, 248, 0.45);
+  background: rgba(248, 250, 252, 0.7);
 }
 
 .markdown :deep(hr) {

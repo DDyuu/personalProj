@@ -432,7 +432,7 @@ function formatTime(value) {
   display: block;
   height: 4px;
   border-radius: 999px;
-  background: rgba(29, 34, 26, 0.09);
+  background: rgba(15, 23, 42, 0.08);
   overflow: hidden;
 }
 
@@ -478,8 +478,8 @@ function formatTime(value) {
 .finding {
   padding: 16px 18px;
   border-left: 3px solid var(--accent);
-  border-radius: 0 10px 10px 0;
-  background: linear-gradient(90deg, rgba(177, 90, 42, 0.1), rgba(177, 90, 42, 0.02));
+  border-radius: 0 8px 8px 0;
+  background: linear-gradient(90deg, rgba(30, 64, 175, 0.07), rgba(30, 64, 175, 0.012));
   color: var(--text-soft);
   font-size: 13.5px;
   line-height: 1.8;

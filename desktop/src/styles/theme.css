@@ -1,43 +1,45 @@
 /* ==========================================================================
-   ERP Agent · Warm industrial console
-   Paper, ink, ember. Editorial display type, dense but calm data surfaces.
+   ERP Agent · Swiss enterprise console
+   Navy, slate, signal amber. Dense data surfaces, sharp grid, calm motion.
    ========================================================================== */
 
 :root {
-  --ink-950: #121510;
-  --ink-900: #191d17;
-  --ink-800: #23281f;
-  --ink-700: #303629;
-  --paper: #f1ede4;
-  --paper-deep: #e8e2d6;
-  --surface: #fbf9f3;
-  --surface-raised: #fffdf8;
-  --line: rgba(29, 34, 26, 0.12);
-  --line-strong: rgba(29, 34, 26, 0.22);
-  --text: #1c211a;
-  --text-soft: #3c4338;
-  --muted: #71786b;
-  --faint: #9aa091;
-  --accent: #b15a2a;
-  --accent-deep: #8b411b;
-  --accent-soft: #f2e2d6;
-  --success: #3f6b4f;
-  --warning: #a8731f;
-  --danger: #a33a2b;
-  --info: #4d5f66;
-  --focus: rgba(177, 90, 42, 0.32);
-  --radius-sm: 8px;
-  --radius: 14px;
-  --radius-lg: 20px;
-  --shadow-sm: 0 1px 2px rgba(23, 27, 21, 0.05);
-  --shadow: 0 1px 1px rgba(23, 27, 21, 0.04),
-            0 20px 44px -34px rgba(23, 27, 21, 0.55);
-  --shadow-float: 0 24px 70px -30px rgba(23, 27, 21, 0.45);
-  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype",
-                  "Noto Serif SC", "Songti SC", "SimSun", serif;
+  --ink-950: #0b1220;
+  --ink-900: #0f172a;
+  --ink-800: #1e293b;
+  --ink-700: #334155;
+  --paper: #f5f7fb;
+  --paper-deep: #eef2f7;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --line: rgba(15, 23, 42, 0.10);
+  --line-strong: rgba(15, 23, 42, 0.18);
+  --text: #0f172a;
+  --text-soft: #334155;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --accent: #1e40af;
+  --accent-deep: #1e3a8a;
+  --accent-soft: #dbeafe;
+  --signal: #d97706;
+  --signal-soft: #fef3c7;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --info: #0e7490;
+  --focus: rgba(30, 64, 175, 0.22);
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.05),
+            0 10px 28px -22px rgba(15, 23, 42, 0.35);
+  --shadow-float: 0 24px 60px -24px rgba(15, 23, 42, 0.32);
+  --font-display: "IBM Plex Sans", "Aptos Display", "Segoe UI",
+                  "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-body: "IBM Plex Sans", "Aptos", "Segoe UI", "Noto Sans SC",
                "Microsoft YaHei", sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular",
+  --font-mono: "IBM Plex Mono", "Cascadia Code", "SFMono-Regular",
                Consolas, monospace;
 }
 
@@ -73,10 +75,10 @@ body {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(1100px 760px at 82% -12%, rgba(177, 90, 42, 0.12), transparent 62%),
-    radial-gradient(900px 640px at -8% 104%, rgba(63, 107, 79, 0.10), transparent 60%),
-    repeating-linear-gradient(0deg, rgba(29, 34, 26, 0.026) 0 1px, transparent 1px 34px),
-    repeating-linear-gradient(90deg, rgba(29, 34, 26, 0.026) 0 1px, transparent 1px 34px);
+    radial-gradient(900px 560px at 88% -12%, rgba(30, 64, 175, 0.055), transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent 22%),
+    repeating-linear-gradient(0deg, rgba(15, 23, 42, 0.018) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(90deg, rgba(15, 23, 42, 0.018) 0 1px, transparent 1px 28px);
 }
 
 h1,
@@ -85,7 +87,7 @@ h3,
 h4 {
   font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
@@ -112,14 +114,14 @@ a {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(29, 34, 26, 0.18);
+  background: rgba(15, 23, 42, 0.18);
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(29, 34, 26, 0.32);
+  background: rgba(15, 23, 42, 0.32);
   border: 2px solid transparent;
   background-clip: content-box;
 }
@@ -144,21 +146,21 @@ textarea:focus-visible,
 
 :root {
   --el-color-primary: var(--accent);
-  --el-color-primary-light-3: #c47b52;
-  --el-color-primary-light-5: #d69b79;
-  --el-color-primary-light-7: #e8c7b3;
-  --el-color-primary-light-8: #f0dacb;
-  --el-color-primary-light-9: #f8ede5;
+  --el-color-primary-light-3: #93b4f5;
+  --el-color-primary-light-5: #bfd2fa;
+  --el-color-primary-light-7: #dbeafe;
+  --el-color-primary-light-8: #e8f0fe;
+  --el-color-primary-light-9: #f3f7ff;
   --el-color-primary-dark-2: var(--accent-deep);
   --el-color-success: var(--success);
-  --el-color-success-light-9: #eaf1eb;
+  --el-color-success-light-9: #e8f5ec;
   --el-color-warning: var(--warning);
-  --el-color-warning-light-9: #f8f0df;
+  --el-color-warning-light-9: #fdf3e3;
   --el-color-danger: var(--danger);
-  --el-color-danger-light-9: #f7e9e6;
+  --el-color-danger-light-9: #fdecec;
   --el-color-error: var(--danger);
   --el-color-info: var(--info);
-  --el-color-info-light-9: #edf0f1;
+  --el-color-info-light-9: #e6f4f7;
   --el-font-family: var(--font-body);
   --el-text-color-primary: var(--text);
   --el-text-color-regular: var(--text-soft);
@@ -166,33 +168,29 @@ textarea:focus-visible,
   --el-text-color-placeholder: var(--faint);
   --el-border-color: var(--line);
   --el-border-color-light: var(--line);
-  --el-border-color-lighter: rgba(29, 34, 26, 0.07);
+  --el-border-color-lighter: rgba(15, 23, 42, 0.07);
   --el-fill-color-blank: var(--surface-raised);
-  --el-fill-color-light: rgba(29, 34, 26, 0.045);
-  --el-fill-color-lighter: rgba(29, 34, 26, 0.03);
+  --el-fill-color-light: rgba(15, 23, 42, 0.045);
+  --el-fill-color-lighter: rgba(15, 23, 42, 0.03);
   --el-bg-color: var(--surface-raised);
   --el-bg-color-page: var(--paper);
-  --el-border-radius-base: 9px;
-  --el-border-radius-small: 7px;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
   --el-box-shadow-light: var(--shadow);
   --el-box-shadow: var(--shadow-float);
-  --el-mask-color: rgba(18, 21, 16, 0.42);
+  --el-mask-color: rgba(15, 23, 42, 0.46);
 }
 
 .el-button {
   font-family: var(--font-body);
   font-weight: 500;
   letter-spacing: 0.005em;
-  transition: transform 160ms ease, background-color 160ms ease,
-              border-color 160ms ease, box-shadow 160ms ease;
+  transition: background-color 160ms ease, border-color 160ms ease,
+              box-shadow 160ms ease, color 160ms ease;
 }
 
 .el-button:not(.is-text):not(.is-link):hover {
-  transform: translateY(-1px);
-}
-
-.el-button:not(.is-text):not(.is-link):active {
-  transform: translateY(0);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .el-button--primary {
@@ -200,9 +198,9 @@ textarea:focus-visible,
   --el-button-border-color: var(--accent);
   --el-button-hover-bg-color: var(--accent-deep);
   --el-button-hover-border-color: var(--accent-deep);
-  --el-button-active-bg-color: #783716;
-  --el-button-active-border-color: #783716;
-  box-shadow: 0 10px 20px -14px rgba(139, 65, 27, 0.9);
+  --el-button-active-bg-color: #172f7a;
+  --el-button-active-border-color: #172f7a;
+  box-shadow: 0 6px 16px -12px rgba(30, 64, 175, 0.8);
 }
 
 .el-button--success {
@@ -221,8 +219,8 @@ textarea:focus-visible,
 .el-input__wrapper,
 .el-textarea__inner,
 .el-select__wrapper {
-  background: rgba(255, 253, 248, 0.86);
-  border-radius: 9px;
+  background: var(--surface-raised);
+  border-radius: 8px;
   box-shadow: 0 0 0 1px var(--line) inset;
   transition: box-shadow 160ms ease, background-color 160ms ease;
 }
@@ -233,17 +231,12 @@ textarea:focus-visible,
   box-shadow: 0 0 0 1px var(--line-strong) inset;
 }
 
-/* 文本框聚焦不显示选中态 */
+/* 键盘与输入聚焦都要有可见的蓝色 focus ring */
 .el-input__wrapper.is-focus,
-.el-textarea__inner:focus {
-  background: rgba(255, 253, 248, 0.86);
-  box-shadow: 0 0 0 1px var(--line) inset;
-}
-
-/* 下拉框聚焦保留主题高亮 */
+.el-textarea__inner:focus,
 .el-select__wrapper.is-focused {
   background: var(--surface-raised);
-  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 4px var(--focus);
+  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--focus);
 }
 
 .el-textarea__inner {
@@ -256,8 +249,8 @@ textarea:focus-visible,
   --el-table-header-bg-color: transparent;
   --el-table-tr-bg-color: transparent;
   --el-table-expanded-cell-bg-color: transparent;
-  --el-table-row-hover-bg-color: rgba(177, 90, 42, 0.055);
-  --el-table-current-row-bg-color: rgba(177, 90, 42, 0.09);
+  --el-table-row-hover-bg-color: rgba(30, 64, 175, 0.055);
+  --el-table-current-row-bg-color: rgba(30, 64, 175, 0.09);
   background: transparent;
   color: var(--text-soft);
 }
@@ -273,7 +266,7 @@ textarea:focus-visible,
 }
 
 .el-table td.el-table__cell {
-  border-bottom: 1px solid rgba(29, 34, 26, 0.07);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
   font-size: 13px;
 }
 
@@ -282,7 +275,7 @@ textarea:focus-visible,
 }
 
 .el-table__body tr.current-row > td.el-table__cell {
-  background: rgba(177, 90, 42, 0.075);
+  background: rgba(30, 64, 175, 0.075);
 }
 
 .el-tag {
@@ -300,8 +293,8 @@ textarea:focus-visible,
 
 .el-alert {
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(255, 253, 248, 0.72);
+  border-radius: 10px;
+  background: var(--surface-raised);
   padding: 12px 14px;
 }
 
@@ -339,13 +332,13 @@ textarea:focus-visible,
 }
 
 .el-descriptions__label.el-descriptions__cell {
-  background: rgba(29, 34, 26, 0.035);
+  background: rgba(15, 23, 42, 0.035);
   color: var(--muted);
   font-weight: 500;
 }
 
 .el-descriptions__content.el-descriptions__cell {
-  background: rgba(255, 253, 248, 0.68);
+  background: rgba(255, 255, 255, 0.68);
   color: var(--text-soft);
 }
 
@@ -366,7 +359,7 @@ textarea:focus-visible,
 }
 
 .el-upload-dragger {
-  background: rgba(255, 253, 248, 0.55);
+  background: rgba(255, 255, 255, 0.55);
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius);
   transition: border-color 160ms ease, background-color 160ms ease;
@@ -374,11 +367,11 @@ textarea:focus-visible,
 
 .el-upload-dragger:hover {
   border-color: var(--accent);
-  background: rgba(177, 90, 42, 0.045);
+  background: rgba(30, 64, 175, 0.045);
 }
 
 .el-dialog {
-  border-radius: var(--radius-lg);
+  border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow-float);
 }
@@ -394,12 +387,12 @@ textarea:focus-visible,
 }
 
 .el-overlay {
-  background: rgba(18, 21, 16, 0.38);
-  backdrop-filter: blur(5px);
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(4px);
 }
 
 .el-message-box {
-  border-radius: var(--radius-lg);
+  border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow-float);
 }
@@ -412,7 +405,7 @@ textarea:focus-visible,
 }
 
 .el-loading-mask {
-  background: rgba(251, 249, 243, 0.68);
+  background: rgba(248, 250, 252, 0.68);
   backdrop-filter: blur(2px);
 }
 
@@ -423,7 +416,7 @@ textarea:focus-visible,
 }
 
 .el-progress-bar__outer {
-  background: rgba(29, 34, 26, 0.08);
+  background: rgba(15, 23, 42, 0.08);
 }
 
 .el-progress-bar__inner {
@@ -447,12 +440,11 @@ textarea:focus-visible,
 
 .panel {
   position: relative;
-  padding: 20px;
+  padding: 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background:
-    linear-gradient(180deg, rgba(255, 253, 248, 0.94), rgba(251, 249, 243, 0.88));
-  box-shadow: var(--shadow);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -468,9 +460,9 @@ textarea:focus-visible,
 .panel-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
 }
 
 .panel-sub {
@@ -496,34 +488,34 @@ textarea:focus-visible,
 }
 
 .step-head .step-no {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(177, 90, 42, 0.35);
-  border-radius: 999px;
+  border: 1px solid rgba(30, 64, 175, 0.28);
+  border-radius: 6px;
   background: var(--accent-soft);
   letter-spacing: 0;
 }
 
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
   gap: 10px;
 }
 
 .metric {
   min-width: 0;
-  padding: 13px 15px 12px;
+  padding: 13px 14px 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(255, 253, 248, 0.62);
+  border-radius: 8px;
+  background: var(--surface);
 }
 
 .metric-label {
   display: block;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -532,13 +524,14 @@ textarea:focus-visible,
 
 .metric-value {
   display: block;
-  margin-top: 6px;
+  margin-top: 7px;
   font-family: var(--font-display);
-  font-size: 26px;
-  line-height: 1.05;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.08;
   color: var(--text);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   /* 极端长数值（如千万级金额）在窄卡片里允许换行，避免压到相邻卡片 */
   overflow-wrap: anywhere;
 }
@@ -565,30 +558,30 @@ textarea:focus-visible,
 .empty-state {
   padding: 28px 16px;
   border: 1px dashed var(--line-strong);
-  border-radius: 12px;
+  border-radius: 8px;
   text-align: center;
   color: var(--muted);
   font-size: 13px;
-  background: rgba(255, 253, 248, 0.35);
+  background: rgba(248, 250, 252, 0.6);
 }
 
 .error-text {
   margin: 0;
   padding: 10px 12px;
   border-left: 3px solid var(--danger);
-  border-radius: 0 8px 8px 0;
-  background: rgba(163, 58, 43, 0.075);
-  color: #8e3225;
+  border-radius: 0 6px 6px 0;
+  background: rgba(220, 38, 38, 0.06);
+  color: #b91c1c;
   font-size: 13px;
 }
 
 .code-block {
   margin: 0;
   padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #1d211b;
-  color: #e8e2d4;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  background: var(--ink-900);
+  color: #e2e8f0;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.65;
@@ -605,29 +598,29 @@ textarea:focus-visible,
 
 .chip {
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(255, 253, 248, 0.6);
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--text-soft);
   font-family: var(--font-body);
   font-size: 12px;
   padding: 7px 12px;
   cursor: pointer;
   transition: border-color 160ms ease, background-color 160ms ease,
-              transform 160ms ease;
+              color 160ms ease;
 }
 
 .chip:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  transform: translateY(-1px);
+  border-color: rgba(30, 64, 175, 0.45);
+  background: rgba(30, 64, 175, 0.06);
+  color: var(--accent-deep);
 }
 
 .kicker {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--accent);
 }
@@ -643,7 +636,7 @@ textarea:focus-visible,
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -661,7 +654,7 @@ textarea:focus-visible,
 }
 
 .stage > * {
-  animation: rise-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rise-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -707,7 +700,7 @@ textarea:focus-visible,
 
 .biz-kpi-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
   gap: 10px;
 }
 
@@ -740,9 +733,8 @@ textarea:focus-visible,
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 3px;
+  height: 2px;
   background: var(--accent);
-  opacity: 0.7;
 }
 
 .agent-dock.is-collapsed {
@@ -779,19 +771,26 @@ textarea:focus-visible,
 .agent-dock-tab {
   padding: 6px 10px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   font-family: var(--font-body);
   font-size: 12.5px;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease,
+              border-color 160ms ease;
+}
+
+.agent-dock-tab:hover {
+  background: rgba(15, 23, 42, 0.045);
+  color: var(--text-soft);
 }
 
 .agent-dock-tab.active {
-  border-color: rgba(177, 90, 42, 0.34);
-  background: var(--accent-soft);
-  color: var(--accent-deep);
+  border-color: var(--ink-900);
+  background: var(--ink-900);
+  color: #ffffff;
   font-weight: 500;
 }
 
@@ -807,16 +806,19 @@ textarea:focus-visible,
   width: 26px;
   height: 26px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(255, 253, 248, 0.7);
+  border-radius: 6px;
+  background: var(--surface);
   color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: 11px;
   cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease,
+              background-color 160ms ease;
 }
 
 .agent-dock-icon:hover {
-  border-color: var(--accent);
+  border-color: rgba(30, 64, 175, 0.45);
+  background: rgba(30, 64, 175, 0.05);
   color: var(--accent-deep);
 }
 
@@ -886,7 +888,7 @@ textarea:focus-visible,
 
 /* 详情抽屉取消全屏遮罩后，用左侧投影把抽屉与页面分层 */
 .detail-drawer {
-  box-shadow: -18px 0 48px -18px rgba(23, 27, 21, 0.45);
+  box-shadow: -18px 0 48px -18px rgba(15, 23, 42, 0.45);
 }
 
 /* 非模态抽屉：定位外层只负责摆放，不能拦截页面点击；只有面板本身可交互 */
@@ -908,13 +910,14 @@ textarea:focus-visible,
   min-height: 0;
 }
 
-/* 虚拟滚动表格：保持与 el-table 一致的纸面风格 */
+/* 虚拟滚动表格：与 el-table 一致的扁平企业表格风格 */
 .virtual-table {
   min-width: 0;
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
+  background: var(--surface);
 }
 
 /* 由父级 flex 决定高度时，表格铺满剩余空间 */
@@ -932,16 +935,16 @@ textarea:focus-visible,
 }
 
 .virtual-table .el-table-v2__header-cell {
-  background: transparent;
+  background: #f8fafc;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .virtual-table .el-table-v2__row {
-  border-bottom: 1px solid rgba(29, 34, 26, 0.07);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
   cursor: pointer;
 }
 
@@ -952,7 +955,7 @@ textarea:focus-visible,
 }
 
 .virtual-table .el-table-v2__row:hover .el-table-v2__row-cell {
-  background: rgba(177, 90, 42, 0.055);
+  background: rgba(30, 64, 175, 0.055);
 }
 
 .virtual-empty {

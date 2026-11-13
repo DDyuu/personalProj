@@ -341,8 +341,8 @@ function retryWithCandidate() {
   flex: 0 0 28px;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(177, 90, 42, 0.28);
-  border-radius: 50%;
+  border: 1px solid rgba(30, 64, 175, 0.28);
+  border-radius: 6px;
   color: var(--accent);
   font-family: var(--font-mono);
   font-size: 9.5px;
@@ -415,8 +415,8 @@ function retryWithCandidate() {
 .args {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 7px;
-  background: rgba(29, 34, 26, 0.045);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.045);
   color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: 11px;

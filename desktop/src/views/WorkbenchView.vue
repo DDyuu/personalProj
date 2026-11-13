@@ -57,13 +57,13 @@
       </div>
       <el-table :data="overdueOrders" size="small" border
                 @row-click="(row) => openOrder(row.id)">
-        <el-table-column prop="poNo" label="采购单号" width="190" />
-        <el-table-column prop="supplierName" label="供应商" min-width="140" />
-        <el-table-column prop="expectedDate" label="交期" width="110" />
-        <el-table-column label="未收数量" width="110" align="right">
+        <el-table-column prop="poNo" label="采购单号" width="154" />
+        <el-table-column prop="supplierName" label="供应商" min-width="104" />
+        <el-table-column prop="expectedDate" label="交期" width="94" />
+        <el-table-column label="未收数量" width="86" align="right">
           <template #default="{ row }">{{ num(row.openQty) }}</template>
         </el-table-column>
-        <el-table-column label="逾期天数" width="100" align="right">
+        <el-table-column label="逾期天数" width="82" align="right">
           <template #default="{ row }">{{ row.overdueDays }}</template>
         </el-table-column>
       </el-table>
@@ -79,16 +79,16 @@
       </div>
       <el-table :data="riskyInvoices" size="small" border
                 @row-click="(row) => openInvoice(row.id)">
-        <el-table-column prop="invoiceNo" label="发票号" width="220" />
-        <el-table-column prop="supplierName" label="供应商" min-width="140" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="invoiceNo" label="发票号" width="182" />
+        <el-table-column prop="supplierName" label="供应商" min-width="104" />
+        <el-table-column label="状态" width="94">
           <template #default="{ row }">
             <el-tag :type="row.status === 'EXCEPTION' ? 'danger' : 'warning'" size="small">
               {{ row.status === 'EXCEPTION' ? '存在阻断' : '有价差' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="价税合计" width="130" align="right">
+        <el-table-column label="价税合计" width="112" align="right">
           <template #default="{ row }">{{ money(row.amountTotal) }}</template>
         </el-table-column>
       </el-table>

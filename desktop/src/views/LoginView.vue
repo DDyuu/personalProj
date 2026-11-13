@@ -122,8 +122,9 @@ async function submit() {
 .login {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(420px, 0.85fr);
-  height: 100vh;
-  min-height: 620px;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -134,11 +135,11 @@ async function submit() {
   justify-content: space-between;
   padding: 38px 52px 32px;
   overflow: hidden;
-  color: rgba(255, 250, 242, 0.78);
+  color: rgba(226, 232, 240, 0.78);
   background:
-    radial-gradient(720px 520px at 16% 4%, rgba(177, 90, 42, 0.32), transparent 66%),
-    radial-gradient(620px 480px at 96% 100%, rgba(63, 107, 79, 0.18), transparent 64%),
-    linear-gradient(155deg, #1e221c 0%, #141712 68%, #10130f 100%);
+    radial-gradient(720px 520px at 14% 0%, rgba(37, 99, 235, 0.28), transparent 64%),
+    radial-gradient(560px 420px at 100% 100%, rgba(14, 116, 144, 0.16), transparent 62%),
+    linear-gradient(155deg, #111c33 0%, #0f172a 62%, #0b1220 100%);
 }
 
 .brand-panel::before {
@@ -148,9 +149,9 @@ async function submit() {
   pointer-events: none;
   background:
     repeating-linear-gradient(0deg,
-      rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 31px),
+      rgba(255, 255, 255, 0.026) 0 1px, transparent 1px 31px),
     repeating-linear-gradient(90deg,
-      rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 31px);
+      rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 31px);
   mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85), transparent 94%);
 }
 
@@ -159,7 +160,7 @@ async function submit() {
   position: absolute;
   right: -40px;
   bottom: -150px;
-  color: rgba(255, 250, 242, 0.035);
+  color: rgba(148, 197, 255, 0.045);
   font-family: var(--font-display);
   font-size: 620px;
   font-weight: 700;
@@ -176,30 +177,30 @@ async function submit() {
 }
 
 .mark {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  border: 1px solid rgba(255, 250, 242, 0.24);
-  border-radius: 11px;
-  background: rgba(255, 250, 242, 0.04);
-  color: #fdf7ec;
-  font-family: var(--font-display);
-  font-size: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.12);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 13px;
   font-weight: 600;
 }
 
 .mark i {
-  color: var(--accent);
+  color: #60a5fa;
   font-style: normal;
 }
 
 .brand-top > span {
-  color: rgba(255, 250, 242, 0.7);
-  font-family: var(--font-display);
-  font-size: 16px;
+  color: rgba(248, 250, 252, 0.75);
+  font-family: var(--font-body);
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -212,27 +213,27 @@ async function submit() {
 }
 
 .kicker.light {
-  color: rgba(233, 162, 115, 0.9);
+  color: rgba(147, 197, 253, 0.95);
 }
 
 .brand-main h1 {
   margin: 18px 0 0;
-  color: #fbf6eb;
-  font-size: clamp(38px, 4.2vw, 62px);
+  color: #f8fafc;
+  font-size: clamp(38px, 4.2vw, 60px);
   font-weight: 600;
   line-height: 1.08;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .brand-main h1 em {
-  color: #e9a273;
+  color: #fbbf24;
   font-style: normal;
 }
 
 .lead {
   max-width: 480px;
   margin: 20px 0 0;
-  color: rgba(255, 250, 242, 0.58);
+  color: rgba(203, 213, 225, 0.62);
   font-size: 13.5px;
   line-height: 1.85;
 }
@@ -242,24 +243,24 @@ async function submit() {
   flex-direction: column;
   gap: 0;
   max-width: 460px;
-  margin: 40px 0 0;
+  margin: 36px 0 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid rgba(255, 250, 242, 0.12);
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
 }
 
 .capabilities li {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 14px 2px;
-  border-bottom: 1px solid rgba(255, 250, 242, 0.09);
+  padding: 13px 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .capabilities li > span {
-  color: rgba(233, 162, 115, 0.75);
+  color: rgba(147, 197, 253, 0.8);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   letter-spacing: 0.12em;
 }
 
@@ -271,13 +272,13 @@ async function submit() {
 
 .capabilities strong {
   min-width: 70px;
-  color: rgba(255, 250, 242, 0.88);
+  color: rgba(248, 250, 252, 0.9);
   font-size: 13px;
   font-weight: 500;
 }
 
 .capabilities small {
-  color: rgba(255, 250, 242, 0.4);
+  color: rgba(203, 213, 225, 0.45);
   font-size: 11.5px;
 }
 
@@ -287,17 +288,17 @@ async function submit() {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: rgba(255, 250, 242, 0.28);
+  color: rgba(203, 213, 225, 0.32);
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.16em;
+  font-size: 9px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
 .brand-foot i {
   width: 28px;
   height: 1px;
-  background: rgba(255, 250, 242, 0.2);
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .form-panel {
@@ -308,9 +309,7 @@ async function submit() {
   justify-content: center;
   gap: 18px;
   padding: 40px;
-  background:
-    radial-gradient(680px 520px at 100% 0%, rgba(177, 90, 42, 0.09), transparent 62%),
-    var(--paper);
+  background: var(--paper);
 }
 
 .form-panel::before {
@@ -320,37 +319,36 @@ async function submit() {
   pointer-events: none;
   background:
     repeating-linear-gradient(0deg,
-      rgba(29, 34, 26, 0.025) 0 1px, transparent 1px 34px),
+      rgba(15, 23, 42, 0.02) 0 1px, transparent 1px 32px),
     repeating-linear-gradient(90deg,
-      rgba(29, 34, 26, 0.025) 0 1px, transparent 1px 34px);
+      rgba(15, 23, 42, 0.02) 0 1px, transparent 1px 32px);
 }
 
 .form-card {
   position: relative;
   z-index: 1;
   width: min(420px, 100%);
-  padding: 38px 36px 32px;
+  padding: 34px 32px 28px;
   border: 1px solid var(--line);
-  border-radius: 22px;
-  background: rgba(255, 253, 248, 0.86);
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(8px);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .form-card::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 36px;
-  right: 36px;
+  left: 32px;
+  right: 32px;
   height: 2px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--accent), transparent);
+  background: var(--accent);
 }
 
 .form-card h2 {
   margin: 10px 0 0;
-  font-size: 30px;
+  font-size: 28px;
   line-height: 1.15;
 }
 
@@ -410,8 +408,8 @@ async function submit() {
   gap: 2px;
   padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(255, 253, 248, 0.5);
+  border-radius: 6px;
+  background: var(--surface);
   color: var(--text-soft);
   text-align: left;
   cursor: pointer;
@@ -419,8 +417,8 @@ async function submit() {
 }
 
 .account-row button:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: rgba(30, 64, 175, 0.4);
+  background: rgba(30, 64, 175, 0.05);
 }
 
 .account-row strong {
