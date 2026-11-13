@@ -94,8 +94,16 @@ def build_semantic_query(
         statement = statement.where(_condition(item, table))
 
     if order_by:
-        _column(table, order_by)
-        statement = statement.order_by(exp.column(order_by))
+        parts = str(order_by).strip().split()
+        if len(parts) > 2 or (len(parts) == 2
+                              and parts[1].lower() not in ("asc", "desc")):
+            raise QueryBuildError("order_by 只支持 '列名' 或 '列名 asc|desc'")
+        column = parts[0]
+        _column(table, column)
+        expression = exp.column(column)
+        if len(parts) == 2 and parts[1].lower() == "desc":
+            expression = expression.desc()
+        statement = statement.order_by(expression)
 
     return statement.limit(min(int(limit), max_rows)).sql(dialect="postgres")
 

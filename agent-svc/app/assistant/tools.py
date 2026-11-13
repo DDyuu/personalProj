@@ -32,8 +32,8 @@ AP_ACCRUAL_COLUMNS = ["period", "po_no", "supplier_name", "material_code",
 
 COMMON_TOOLS = [
     "query_semantic", "count_semantic", "describe_view", "get_purchase_order",
-    "get_grn", "get_inventory_batches", "get_stock_movement", "match_material",
-    "search_policy",
+    "get_grn", "get_inventory_batches", "get_stock_movement", "stock_coverage",
+    "match_material", "search_policy",
 ]
 ADMIN_TOOLS = COMMON_TOOLS + ["get_ap_invoice", "list_ap_accruals", "search_cases"]
 
@@ -46,6 +46,7 @@ class AssistantDeps:
     stock_movement: Callable[..., dict]
     search_policy: Callable[..., dict]
     search_cases: Callable[..., dict]
+    stock_coverage: Callable[..., dict] | None = None
     count_view: Callable[..., dict] | None = None
     describe_view: Callable[..., dict] | None = None
 
@@ -68,6 +69,8 @@ def build_deps(principal, run_id: str) -> AssistantDeps:
             "", keyword, po_no),
         stock_movement=lambda material_code, days=30: track.get_stock_movement(
             "", material_code, days),
+        stock_coverage=lambda days=90, top_n=8: track.stock_coverage(
+            "", days, top_n),
         search_policy=lambda query, top_k=4: kb.call(
             run_id, "search_policy", {"query": query, "top_k": top_k}),
         search_cases=lambda query, top_k=3: kb.call(
@@ -194,7 +197,11 @@ def _run(ctx: AssistantContext, name: str, args: dict,
     row_count = len(result.get("rows") or []) if isinstance(result, dict) else None
     _collect_citations(ctx, name, result)
     ctx.record(name, args, ok, duration, row_count)
-    return _dump(_trim(result))
+    trimmed = _trim(result)
+    # 统一带出实际返回行数：模型直接读 returned_rows，避免逐行数错条数。
+    if isinstance(trimmed, dict) and isinstance(trimmed.get("rows"), list):
+        trimmed.setdefault("returned_rows", len(trimmed["rows"]))
+    return _dump(trimmed)
 
 
 def build_tools(ctx: AssistantContext, deps: AssistantDeps,
@@ -206,19 +213,21 @@ def build_tools(ctx: AssistantContext, deps: AssistantDeps,
         @tool("query_semantic")
         def query_semantic(view: str, filters: list[dict] | None = None,
                            columns: list[str] | None = None,
+                           order_by: str | None = None,
                            limit: int = MAX_ROWS) -> str:
             """查询受限语义视图。view 只能是 v_ 前缀目录视图，filters 为
             [{"column": 列, "op": "=", "value": 值}]，敏感列会被拒绝。
+            order_by 传 "列名" 或 "列名 asc|desc"；前 N / 最高 / 最差必须用它排序。
             truncated=true 表示只返回了部分行；returned_rows 是实际行数，
             不能当作总数。"""
             view = (view or "").strip()
             if view.startswith("sem."):
                 view = view[4:]
-            args = {"view": view, "filters": filters,
-                    "columns": columns, "limit": limit}
+            args = {"view": view, "filters": filters, "columns": columns,
+                    "order_by": order_by, "limit": limit}
 
             def _query() -> dict:
-                result = deps.read_view(view, filters, columns, None,
+                result = deps.read_view(view, filters, columns, order_by,
                                         min(max(int(limit), 1), MAX_ROWS))
                 # 截断时补一个精确总数，避免模型拿前 N 行当全量
                 if (isinstance(result, dict) and result.get("truncated")
@@ -321,6 +330,26 @@ def build_tools(ctx: AssistantContext, deps: AssistantDeps,
             return _run(ctx, "get_stock_movement", args,
                         lambda: deps.stock_movement(material_code, days))
         tools.append(get_stock_movement)
+
+    if "stock_coverage" in names and deps.stock_coverage:
+        @tool("stock_coverage")
+        def stock_coverage(days: int = 90, top_n: int = 8) -> str:
+            """按物料估算库存可支撑天数：在库数量 ÷ 近 N 天日均出库量。
+            系统没有安全库存字段，问“库存偏低/需要补货”时用本工具给出参考清单；
+            days_of_supply 越小越优先，open_qty 是在途未收数量。"""
+            days = max(7, min(int(days), 365))
+            top_n = max(1, min(int(top_n), 20))
+            args = {"days": days, "top_n": top_n}
+
+            def _call() -> dict:
+                result = deps.stock_coverage(days, top_n)
+                if isinstance(result, dict):
+                    result["basis"] = (
+                        f"系统没有安全库存字段；可支撑天数按“在库数量 ÷ "
+                        f"近 {days} 天日均出库量”估算，仅供参考")
+                return result
+            return _run(ctx, "stock_coverage", args, _call)
+        tools.append(stock_coverage)
 
     if "match_material" in names:
         @tool("match_material")

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
@@ -26,6 +27,16 @@ from app.config import settings
 from app.mcp.principal import Principal
 
 logger = logging.getLogger(__name__)
+
+# 数据型问题：回答里只要出现这些词，就必须基于本轮工具结果，不能靠历史记忆。
+_DATA_INTENT = re.compile(
+    r"金额|多少钱|数量|几张|多少张|多少条|多少个|排名|最大|最小|最高|最低|"
+    r"最差|最好|明细|详情|逾期|及时率|周转|库存|出库|入库|流水|单价|总额"
+)
+_RETRY_HINT = (
+    "\n\n（系统要求：本轮回答前必须先调用工具查询，"
+    "禁止使用历史对话中的数字，也不要凭记忆作答。）"
+)
 
 SYSTEM_PROMPT = """你是 ERP 采购助手，服务采购员与管理员，只负责只读查询与分析。
 
@@ -70,14 +81,42 @@ def _system_prompt() -> str:
         "distinct_by 做去重计数。\n"
         "不确定视图里有哪些列时先调用 describe_view，不要猜字段名。\n"
         "最终回答必须遵守：\n"
-        "1. 先给结论，再列关键数据或依据；不要在正文里输出原始 SQL。\n"
-        "2. 禁止复述“我先查询…又查询…结果被截断…我还需要再查”这类执行过程，"
+        "1. 第一句必须是结论（例如“共 8 张…”“最差的是…”），禁止以"
+        "“我先/让我先/我需要先”开头，也不要描述准备查什么。\n"
+        "2. 先给结论，再列关键数据或依据；不要在正文里输出原始 SQL。\n"
+        "   即使工具结果被截断，第一句也要先给已确认的结论，"
+        "再用一句说明“仅返回前 N 行”，不要用截断说明开头。\n"
+        "3. 禁止复述“我先查询…又查询…结果被截断…我还需要再查”这类执行过程，"
         "工具调用过程对用户不可见。\n"
-        "3. 数据不完整时，直接给出已确认的结论与前 N 条，并补一句"
+        "4. 数据不完整时，直接给出已确认的结论与前 N 条，并补一句"
         "“仅基于当前筛选范围的前 N 条”；不要停在中间状态、只描述下一步计划。\n"
-        "4. 确实无法回答时，明确说明缺少哪个条件（时间范围、单号或供应商），"
+        "5. 确实无法回答时，明确说明缺少哪个条件（时间范围、单号或供应商），"
         "并给出一个可以直接重试的问法。\n"
+        "排序规则：\n"
+        "- query_semantic 支持 order_by，格式 \"列名 asc|desc\"。"
+        "“最高/最多/前 N”用 desc，“最差/最低/最少”用 asc；"
+        "不要取回 200 行后自行心算排序，也不要心算数量。\n"
+        "- 回答里写“共 N 张/条”时，N 必须取工具返回的 returned_rows"
+        "（需要精确总数时用 count_semantic 的 total），禁止逐行数。\n"
+        "多轮追问规则：\n"
+        "- 涉及新的金额、数量、排名或明细时，必须重新调用工具查询；"
+        "上一轮回答里没有的字段一律视为未知，禁止沿用或猜测数字。\n"
+        "- 只在历史里已有明确结论、且本次问题不引入新数据时才直接回答。\n"
         "常见问题配方：\n"
+        "- 某月库存周转率最差/最低的物料：\n"
+        "  1) 先确定目标月份第一天（上个月 = 今天所在月份减 1，格式 YYYY-MM-01）；\n"
+        "  2) query_semantic v_inventory_turnover，filters stat_month = 该日期，"
+        "columns [material_code, material_name, turnover_ratio]，"
+        "order_by \"turnover_ratio asc\"，limit 5。\n"
+        "  视图里有 material_code / material_name，不要声称缺少物料字段。\n"
+        "- 库存偏低/需要补货：调用 stock_coverage（days=90, top_n=8）。"
+        "系统没有安全库存字段，不要因此拒答；按 days_of_supply 从低到高"
+        "给出参考清单，说明口径是“在库数量 ÷ 近 90 天日均出库量”，"
+        "并带出 open_qty（在途未收）；没有出库记录的物料单独列出，"
+        "不要编造安全库存或补货点。\n"
+        "- 供应商及时率排名：query_semantic v_supplier_perf，"
+        "columns [supplier_name, on_time_rate, received_po_count, total_amount]，"
+        "order_by \"on_time_rate desc\"，limit 5。\n"
         "- 逾期/超期/未到货风险：\n"
         "  1) query_semantic v_purchase_order_line，filters open_qty > 0，"
         "columns [po_no, material_code, open_qty]，limit 50；\n"
@@ -114,10 +153,14 @@ def _history_messages(history: list[dict] | None, turns: int,
         content = item.get("content") if isinstance(item, dict) else ""
         if role not in ("user", "assistant") or not content:
             continue
-        text = str(content)[:1000]
+        text = str(content)
+        # 不按单条硬截断：中途截断会切掉表格/清单，模型会误以为历史只有前几条。
+        # 单条超预算就整条丢弃，宁可让模型重新查，也不喂半截数据。
+        if len(text) > max_chars:
+            continue
         messages.append(HumanMessage(content=text) if role == "user"
                         else AIMessage(content=text))
-    while len(messages) > 1 and sum(len(_content(m)) for m in messages) > max_chars:
+    while messages and sum(len(_content(m)) for m in messages) > max_chars:
         messages.pop(0)
     return messages
 
@@ -168,24 +211,32 @@ def run_assistant(question: str, history: list[dict] | None,
     error: str | None = None
     partial = False
     result: dict[str, Any] = {}
-    # 不用 with：超时后不能等线程结束，否则整体超时形同虚设。
-    # 工具入口会检查 deadline，避免后台线程继续打数据库。
-    pool = ThreadPoolExecutor(max_workers=1)
-    future = pool.submit(agent.invoke, {"messages": messages}, config)
-    try:
-        result = future.result(timeout=timeout)
-    except FutureTimeout:
-        status = "timeout"
-        error = "助手响应超时，请缩小问题范围后重试"
-    except Exception as exc:  # noqa: BLE001
-        if type(exc).__name__ == "GraphRecursionError":
-            status = "partial"
-            partial = True
-        else:
-            status = "error"
-            error = f"{type(exc).__name__}: {exc}"
-    finally:
-        pool.shutdown(wait=False)
+
+    def _invoke(msgs: list[BaseMessage]) -> tuple[dict, str, str | None]:
+        # 不用 with：超时后不能等线程结束，否则整体超时形同虚设。
+        # 工具入口会检查 deadline，避免后台线程继续打数据库。
+        pool = ThreadPoolExecutor(max_workers=1)
+        future = pool.submit(agent.invoke, {"messages": msgs}, config)
+        try:
+            return future.result(timeout=timeout), "ok", None
+        except FutureTimeout:
+            return {}, "timeout", "助手响应超时，请缩小问题范围后重试"
+        except Exception as exc:  # noqa: BLE001
+            if type(exc).__name__ == "GraphRecursionError":
+                return {}, "partial", None
+            return {}, "error", f"{type(exc).__name__}: {exc}"
+        finally:
+            pool.shutdown(wait=False)
+
+    result, status, error = _invoke(messages)
+    # 数据型问题首轮没调用任何工具：大概率在复述/臆造历史里的数字，强制重查一次。
+    if status == "ok" and not ctx.records and _DATA_INTENT.search(question or ""):
+        logger.info("assistant run %s retry: data question without tool call", run_id)
+        result, status, error = _invoke(
+            messages[:-1] + [HumanMessage(content=question + _RETRY_HINT)])
+
+    if status == "partial":
+        partial = True
 
     answer = _last_answer(result.get("messages") or []) if status == "ok" else ""
     if partial:
@@ -244,35 +295,55 @@ async def stream_assistant(question: str, history: list[dict] | None,
     error: str | None = None
     started = time.monotonic()
     answer_parts: list[str] = []
-    try:
-        async with asyncio.timeout(timeout):
-            async for event in agent.astream_events(
-                    {"messages": messages}, config, version="v2"):
-                kind = event.get("event")
-                if kind == "on_chat_model_stream":
-                    chunk = (event.get("data") or {}).get("chunk")
-                    text = _content(chunk) if chunk is not None else ""
-                    if text:
-                        answer_parts.append(text)
-                        yield {"event": "token", "data": {"text": text}}
-                elif kind == "on_tool_start":
-                    yield {"event": "tool", "data": {
-                        "name": event.get("name") or "", "status": "start"}}
-                elif kind == "on_tool_end":
-                    yield {"event": "tool", "data": {
-                        "name": event.get("name") or "", "status": "end"}}
-    except TimeoutError:
-        status = "timeout"
-        error = "助手响应超时，请缩小问题范围后重试"
-    except Exception as exc:  # noqa: BLE001
-        if type(exc).__name__ == "GraphRecursionError":
-            status = "partial"
-            yield {"event": "token", "data": {
-                "text": "查询步骤已达到上限，已获取部分数据但未能生成完整结论。"
-                        "请缩小问题范围（例如指定采购单号、时间范围或供应商）后重试。"}}
-        else:
-            status = "error"
-            error = f"{type(exc).__name__}: {exc}"
+    pending = messages
+    for attempt in (0, 1):
+        retry = False
+        try:
+            async with asyncio.timeout(timeout):
+                async for event in agent.astream_events(
+                        {"messages": pending}, config, version="v2"):
+                    kind = event.get("event")
+                    if kind == "on_chat_model_stream":
+                        chunk = (event.get("data") or {}).get("chunk")
+                        text = _content(chunk) if chunk is not None else ""
+                        if text:
+                            # 首轮没有任何工具调用就要作答：大概率是臆造历史数字，
+                            # 在吐出第一个 token 前丢弃，带强制提示重跑一次。
+                            if (attempt == 0 and not answer_parts
+                                    and not ctx.records
+                                    and _DATA_INTENT.search(question or "")):
+                                retry = True
+                                break
+                            answer_parts.append(text)
+                            yield {"event": "token", "data": {"text": text}}
+                    elif kind == "on_tool_start":
+                        yield {"event": "tool", "data": {
+                            "name": event.get("name") or "", "status": "start"}}
+                    elif kind == "on_tool_end":
+                        yield {"event": "tool", "data": {
+                            "name": event.get("name") or "", "status": "end"}}
+        except TimeoutError:
+            status = "timeout"
+            error = "助手响应超时，请缩小问题范围后重试"
+        except Exception as exc:  # noqa: BLE001
+            if type(exc).__name__ == "GraphRecursionError":
+                status = "partial"
+                yield {"event": "token", "data": {
+                    "text": "查询步骤已达到上限，已获取部分数据但未能生成完整结论。"
+                            "请缩小问题范围（例如指定采购单号、时间范围或供应商）后重试。"}}
+            else:
+                status = "error"
+                error = f"{type(exc).__name__}: {exc}"
+
+        if retry:
+            logger.info("assistant run %s retry(stream): data question without tool call",
+                        run_id)
+            answer_parts = []
+            status = "ok"
+            error = None
+            pending = messages[:-1] + [HumanMessage(content=question + _RETRY_HINT)]
+            continue
+        break
 
     yield {"event": "done", "data": {
         "run_id": run_id,

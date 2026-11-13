@@ -146,6 +146,39 @@ class TrackTools:
         return self._exec(run_id, "get_stock_movement",
                           {"material_code": material_code, "days": days}, sql)
 
+    def stock_coverage(self, run_id: str, days: int = 90,
+                       top_n: int = 8) -> dict:
+        """按物料估算库存可支撑天数。
+
+        系统没有安全库存字段，这里用“在库数量 ÷ 近 N 天日均出库量”
+        作为补货参考口径，并带出在途未收数量，避免只看库存做判断。
+        """
+        days = max(7, min(int(days), 365))
+        top_n = max(1, min(int(top_n), 20))
+        sql = (
+            "SELECT s.material_code, s.material_name, s.qty_on_hand, "
+            "s.stock_amount, coalesce(o.out_qty, 0) AS out_qty, "
+            f"round(coalesce(o.out_qty, 0) / {days}.0, 4) AS avg_daily_out, "
+            "CASE WHEN coalesce(o.out_qty, 0) > 0 "
+            f"THEN round(s.qty_on_hand / (o.out_qty / {days}.0), 1) "
+            "ELSE NULL END AS days_of_supply, "
+            "coalesce(p.open_qty, 0) AS open_qty "
+            "FROM (SELECT material_code, max(material_name) AS material_name, "
+            "sum(qty_on_hand) AS qty_on_hand, sum(amount) AS stock_amount "
+            "FROM sem.v_inventory_batch GROUP BY material_code) s "
+            "LEFT JOIN (SELECT material_code, sum(qty) AS out_qty "
+            "FROM sem.v_stock_movement WHERE move_type = 'OUT' "
+            f"AND occurred_at >= CURRENT_DATE - INTERVAL '{days} days' "
+            "GROUP BY material_code) o ON o.material_code = s.material_code "
+            "LEFT JOIN (SELECT material_code, sum(open_qty) AS open_qty "
+            "FROM sem.v_purchase_order_line WHERE open_qty > 0 "
+            "GROUP BY material_code) p ON p.material_code = s.material_code "
+            "ORDER BY days_of_supply ASC NULLS LAST, s.qty_on_hand ASC "
+            f"LIMIT {top_n}"
+        )
+        return self._exec(run_id, "stock_coverage",
+                          {"days": days, "top_n": top_n}, sql)
+
     def match_material(self, run_id: str, keyword: str,
                        po_no: str | None = None) -> dict:
         """用 pg_trgm similarity 模糊匹配物料。
