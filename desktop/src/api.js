@@ -368,3 +368,72 @@ export async function trackIntent(token, intent, targetRef) {
     method: 'POST', token, body: { intent, targetRef }
   });
 }
+
+function queryString(params = {}) {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      search.set(key, value);
+    }
+  });
+  const text = search.toString();
+  return text ? `?${text}` : '';
+}
+
+export async function getWorkbench(token) {
+  return requestJson('/api/biz/workbench', { token });
+}
+
+export async function postPoApprove(token, id) {
+  return requestJson(`/api/po/${id}/approve`, { method: 'POST', token });
+}
+
+export async function listPurchaseOrders(token, params = {}) {
+  return requestJson(`/api/biz/purchase-orders${queryString(params)}`, { token });
+}
+
+export async function getPurchaseOrder(token, id) {
+  return requestJson(`/api/biz/purchase-orders/${id}`, { token });
+}
+
+export async function createPurchaseOrder(token, payload) {
+  return requestJson('/api/biz/purchase-orders', { method: 'POST', token, body: payload });
+}
+
+export async function createReceiptFromPo(token, poId, payload) {
+  return requestJson(`/api/biz/purchase-orders/${poId}/receipts`, {
+    method: 'POST', token, body: payload
+  });
+}
+
+export async function listReceipts(token, params = {}) {
+  return requestJson(`/api/biz/receipts${queryString(params)}`, { token });
+}
+
+export async function getReceipt(token, id) {
+  return requestJson(`/api/biz/receipts/${id}`, { token });
+}
+
+export async function listStockBatches(token, params = {}) {
+  return requestJson(`/api/biz/stock/batches${queryString(params)}`, { token });
+}
+
+export async function listStockMovements(token, params = {}) {
+  return requestJson(`/api/biz/stock/movements${queryString(params)}`, { token });
+}
+
+export async function getStockSummary(token) {
+  return requestJson('/api/biz/stock/summary', { token });
+}
+
+export async function listMasterSuppliers(token) {
+  return requestJson('/api/biz/master/suppliers', { token });
+}
+
+export async function listMasterWarehouses(token) {
+  return requestJson('/api/biz/master/warehouses', { token });
+}
+
+export async function listMasterMaterials(token, keyword) {
+  return requestJson(`/api/biz/master/materials${queryString({ keyword })}`, { token });
+}

@@ -8,15 +8,15 @@
         </div>
         <div class="brand-copy">
           <strong>ERP Agent</strong>
-          <span>采购智能控制台</span>
+          <span>采购业务控制台</span>
         </div>
       </div>
 
       <nav class="rail-nav" aria-label="主导航">
         <button v-for="item in tabs" :key="item.key" type="button"
-                class="nav-item" :class="{ active: tab === item.key }"
-                :aria-current="tab === item.key ? 'page' : undefined"
-                @click="tab = item.key">
+                class="nav-item" :class="{ active: bizNav.tab === item.key }"
+                :aria-current="bizNav.tab === item.key ? 'page' : undefined"
+                @click="bizNav.tab = item.key">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -51,123 +51,98 @@
         <div class="top-meta">
           <span class="meta-date">{{ today }}</span>
           <span class="meta-pill">{{ scopeLabel }}</span>
-          <span class="meta-readonly"><i></i>只读智能层</span>
+          <span class="meta-readonly"><i></i>Agent 只读</span>
         </div>
 
         <nav class="compact-nav" aria-label="主导航">
           <button v-for="item in tabs" :key="item.key" type="button"
-                  :class="{ active: tab === item.key }"
-                  @click="tab = item.key">{{ item.label }}</button>
+                  :class="{ active: bizNav.tab === item.key }"
+                  @click="bizNav.tab = item.key">{{ item.label }}</button>
         </nav>
       </header>
 
-      <main class="stage">
-        <ChatView v-show="tab === 'chat'" :session="session" />
-        <AssistantView v-if="tab === 'assistant'" :session="session" />
-        <EntryView v-if="tab === 'entry'" :session="session" />
-        <EntryChatView v-if="tab === 'entry-chat'" :session="session" />
-        <TrackView v-if="tab === 'track'" :session="session" />
-        <ApView v-if="tab === 'ap'" :session="session" />
-        <SupplierRiskView v-if="tab === 'supplier-risk'" :session="session" />
-      </main>
+      <div class="stage">
+        <div class="biz-split">
+          <main class="biz-main">
+            <WorkbenchView v-if="bizNav.tab === 'workbench'" :session="session"
+                           @open-overlay="openOverlay" />
+            <PurchaseOrderView v-else-if="bizNav.tab === 'purchase'" :session="session" />
+            <ReceiptView v-else-if="bizNav.tab === 'receipt'" :session="session" />
+            <InventoryView v-else-if="bizNav.tab === 'inventory'" :session="session" />
+            <ApView v-else :session="session" />
+          </main>
+          <AgentDock :session="session" @open-overlay="openOverlay" />
+        </div>
+      </div>
     </div>
+
+    <!-- 重交互场景用全屏弹层承载，避免挤占中间业务区 -->
+    <el-dialog v-model="overlayVisible" :title="overlayTitle" width="92%" top="4vh"
+               destroy-on-close class="workspace-dialog">
+      <EntryView v-if="overlayKey === 'entry'" :session="session" />
+      <EntryChatView v-else-if="overlayKey === 'entry-chat'" :session="session" />
+      <SupplierRiskView v-else-if="overlayKey === 'supplier-risk'" :session="session" />
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import LoginView from './views/LoginView.vue';
-import ChatView from './views/ChatView.vue';
-import AssistantView from './views/AssistantView.vue';
+import WorkbenchView from './views/WorkbenchView.vue';
+import PurchaseOrderView from './views/PurchaseOrderView.vue';
+import ReceiptView from './views/ReceiptView.vue';
+import InventoryView from './views/InventoryView.vue';
+import ApView from './views/ApView.vue';
 import EntryView from './views/EntryView.vue';
 import EntryChatView from './views/EntryChatView.vue';
-import TrackView from './views/TrackView.vue';
-import ApView from './views/ApView.vue';
 import SupplierRiskView from './views/SupplierRiskView.vue';
+import AgentDock from './components/AgentDock.vue';
+import { bizNav } from './workbenchState';
 import { initBackend } from './api';
 
+// 左栏只保留五个业务入口
 const tabs = [
   {
-    key: 'chat',
-    index: '01',
-    label: '智能问数',
-    kicker: 'Semantic query',
-    desc: '用业务语言直接提问，语义层负责翻译成受控查询并附带口径。',
-    paths: ['M4 5.5h16V16H9l-5 4V5.5z']
+    key: 'workbench', index: '01', label: '工作台', kicker: 'Overview',
+    desc: '采购、收货、库存与应付的当期状态，以及需要今天处理的待办。',
+    paths: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z']
   },
   {
-    key: 'assistant',
-    index: '02',
-    label: '采购助手',
-    kicker: 'Procurement copilot',
-    desc: '多步工具调用与制度引用，只读回答采购与库存问题。',
-    paths: [
-      'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z',
-      'M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16z'
-    ]
+    key: 'purchase', index: '02', label: '采购订单', kicker: 'Purchase order',
+    desc: '新建、审批采购单，并从这里生成收货单草稿。',
+    paths: ['M5 4h14v16H5z', 'M9 8h6', 'M9 12h6', 'M9 16h4']
   },
   {
-    key: 'entry',
-    index: '03',
-    label: '单据录入',
-    kicker: 'Document intake',
-    desc: '抽取送货单 → 人工核对 → 生成入库草稿，写操作始终由人确认。',
+    key: 'receipt', index: '03', label: '收货管理', kicker: 'Goods receipt',
+    desc: '草稿收货单过账后才会计入库存与采购已收数量。',
     paths: ['M12 3v11', 'M8 10l4 4 4-4', 'M4 17v3h16v-3']
   },
   {
-    key: 'entry-chat',
-    index: '04',
-    label: '对话录入',
-    kicker: 'Conversational entry',
-    desc: '逐项追问缺失或歧义字段，信息补全后再生成待确认草稿。',
-    paths: [
-      'M3 5h11v7H7l-4 3V5z',
-      'M9 12h12v7h-3l-3 2v-2H9v-7z'
-    ]
+    key: 'inventory', index: '04', label: '库存查询', kicker: 'Inventory',
+    desc: '批次库龄与金额，以及每一次出入库的来源单据。',
+    paths: ['M4 7l8-4 8 4-8 4-8-4z', 'M4 12l8 4 8-4', 'M4 17l8 4 8-4']
   },
   {
-    key: 'track',
-    index: '05',
-    label: '业务追踪',
-    kicker: 'Order tracing',
-    desc: '沿采购单、收货单与物料链路定位卡点，给出下一步动作。',
-    paths: [
-      'M5 4h6v6H5z',
-      'M13 14h6v6h-6z',
-      'M11 7h3a2 2 0 012 2v5'
-    ]
-  },
-  {
-    key: 'ap',
-    index: '06',
-    label: '应付匹配',
-    kicker: 'AP reconciliation',
+    key: 'ap', index: '05', label: '应付发票', kicker: 'AP reconciliation',
     desc: '发票三单匹配、差异放行与暂估计提，阈值由确定性代码判定。',
-    paths: [
-      'M6 3h9l3 3v15H6z',
-      'M9 9h6',
-      'M9 13h6',
-      'M9 17h4'
-    ]
-  },
-  {
-    key: 'supplier-risk',
-    index: '07',
-    label: '供应商风险',
-    kicker: 'Supplier risk',
-    desc: '交期、收货价差与发票差异的横向复核，报告只给建议。',
-    paths: [
-      'M12 3l7 3v5.5c0 4.2-2.9 7.4-7 9.5-4.1-2.1-7-5.3-7-9.5V6l7-3z',
-      'M12 8v5',
-      'M12 16.5h.01'
-    ]
+    paths: ['M6 3h9l3 3v15H6z', 'M9 9h6', 'M9 13h6', 'M9 17h4']
   }
 ];
 
-const session = ref(null);
-const tab = ref('chat');
+// 弹层承载的重交互场景
+const OVERLAY_TITLES = {
+  entry: '单据录入',
+  'entry-chat': '对话录入',
+  'supplier-risk': '供应商风险'
+};
 
-const current = computed(() => tabs.find((item) => item.key === tab.value) || tabs[0]);
+const session = ref(null);
+const overlayVisible = ref(false);
+const overlayKey = ref('');
+
+const current = computed(() => tabs.find((item) => item.key === bizNav.tab) || tabs[0]);
+const overlayTitle = computed(() => OVERLAY_TITLES[overlayKey.value] || '');
 
 const scopeLabel = computed(() => {
   const value = session.value;
@@ -193,12 +168,17 @@ onMounted(initBackend);
 
 function onLoggedIn(value) {
   session.value = value;
-  tab.value = 'chat';
+  bizNav.tab = 'workbench';
 }
 
 function onLogout() {
   session.value = null;
-  tab.value = 'chat';
+  bizNav.tab = 'workbench';
+}
+
+function openOverlay(key) {
+  overlayKey.value = key;
+  overlayVisible.value = true;
 }
 </script>
 

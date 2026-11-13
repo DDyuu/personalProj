@@ -86,10 +86,50 @@ def allowed_tool_names(roles: list[str] | None) -> list[str]:
 
 
 def _dump(result: Any) -> str:
+    """工具输出统一入口：永远返回合法 JSON。
+
+    结果超过字符预算时按行收缩，并在 JSON 内标记 truncated / returned_rows，
+    绝不把 JSON 文本从中间截断——半截 JSON 会让模型无法解析，只能复述“结果被截断”。
+    """
     text = json.dumps(result, ensure_ascii=False, default=str)
-    if len(text) > MAX_CHARS:
-        return text[:MAX_CHARS] + "...(结果已截断)"
-    return text
+    if len(text) <= MAX_CHARS:
+        return text
+
+    if not isinstance(result, dict):
+        return json.dumps({"truncated": True,
+                           "message": "结果过大，已省略；请缩小查询范围"},
+                          ensure_ascii=False)
+
+    trimmed = dict(result)
+    rows = trimmed.get("rows")
+    if isinstance(rows, list) and rows:
+        kept = list(rows)
+        while kept:
+            kept = kept[:max(1, len(kept) // 2)]
+            candidate = dict(trimmed)
+            candidate["rows"] = kept
+            candidate["truncated"] = True
+            candidate["returned_rows"] = len(kept)
+            candidate["message"] = (
+                "结果过大，仅返回部分行；不要用返回行数当总数，"
+                "需要精确条数请调用 count_semantic，或增加筛选条件")
+            text = json.dumps(candidate, ensure_ascii=False, default=str)
+            if len(text) <= MAX_CHARS:
+                return text
+        trimmed.pop("rows", None)
+        trimmed["truncated"] = True
+        trimmed["returned_rows"] = 0
+        trimmed["message"] = "结果过大，行数据已省略；请缩小查询范围或改用 count_semantic"
+        return json.dumps(trimmed, ensure_ascii=False, default=str)
+
+    trimmed["truncated"] = True
+    trimmed["message"] = "结果过大，已省略部分内容；请缩小查询范围"
+    fallback = json.dumps(trimmed, ensure_ascii=False, default=str)
+    if len(fallback) <= MAX_CHARS:
+        return fallback
+    return json.dumps({"truncated": True,
+                       "message": "结果过大，已省略；请缩小查询范围"},
+                      ensure_ascii=False)
 
 
 def _trim(result: Any) -> Any:
@@ -169,7 +209,8 @@ def build_tools(ctx: AssistantContext, deps: AssistantDeps,
                            limit: int = MAX_ROWS) -> str:
             """查询受限语义视图。view 只能是 v_ 前缀目录视图，filters 为
             [{"column": 列, "op": "=", "value": 值}]，敏感列会被拒绝。
-            返回 truncated=true 时表示只返回了部分行。"""
+            truncated=true 表示只返回了部分行；returned_rows 是实际行数，
+            不能当作总数。"""
             view = (view or "").strip()
             if view.startswith("sem."):
                 view = view[4:]

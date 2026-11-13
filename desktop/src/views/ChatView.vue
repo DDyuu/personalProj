@@ -1,5 +1,5 @@
 <template>
-  <div class="chat">
+  <div class="chat" :class="{ compact }">
     <main class="chat-body">
       <section class="ask-panel">
         <div class="ask-top">
@@ -93,7 +93,10 @@ import { onUnmounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { ask } from '../api';
 
-const props = defineProps({ session: { type: Object, required: true } });
+const props = defineProps({
+  session: { type: Object, required: true },
+  compact: { type: Boolean, default: false }
+});
 
 const suggestions = [
   '上个月库存周转率最差的五个物料',
@@ -429,5 +432,32 @@ async function copySql() {
   border-radius: 50%;
   background: var(--accent);
   animation: soft-pulse 1.2s ease-in-out infinite;
+}
+
+/* 停靠栏内的紧凑模式 */
+.chat.compact .chat-body {
+  padding: 14px 12px 28px;
+}
+
+.chat.compact .chat-body > * + * {
+  margin-top: 12px;
+}
+
+.chat.compact .ask-panel {
+  padding: 16px 14px 14px;
+  border-radius: var(--radius);
+}
+
+.chat.compact .ask-panel h2 {
+  font-size: 18px;
+}
+
+.chat.compact .ask {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.chat.compact .idle-strip {
+  display: none;
 }
 </style>

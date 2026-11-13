@@ -8,10 +8,12 @@
 
 ### 1.1 桌面端（desktop/）
 
-Electron + Vue 3 + Element Plus + Vite，是唯一客户端（不提供独立 Web 端）。四个页签对应四个 AI 场景：**智能问数**（chat）、**单据录入**（entry，即单据抽取与确认）、**业务追踪**（track）、**应付匹配**（ap）。
+Electron + Vue 3 + Element Plus + Vite，是唯一客户端（不提供独立 Web 端）。界面分两层：
 
-- Electron 主进程只做窗口与本地能力，`electron/main.js` 通过 `erp:backend-url` IPC 把后端地址（默认 `http://127.0.0.1:8080`）交给渲染层，渲染层直连 Java API。
-- 登录后 JWT 保存在渲染层会话中，页头常驻显示「昵称 · 数据权限范围」（`desktop/src/App.vue` 的 `who` 计算属性），让权限边界对用户可见。
+- **中间业务主体**：工作台、采购订单、收货管理、库存查询、应付发票五个视图，数据来自 `/api/biz/**`（查询）与既有 `/api/po/{id}/approve`、`/api/grn/{id}/post`（写操作）。
+- **右侧 Agent 停靠栏**：常驻停靠，承载问数、采购助手、业务追踪三个场景；单据录入、对话录入、供应商风险以全屏弹层承载。停靠栏可折叠、可展宽，状态收敛在 `desktop/src/workbenchState.js`。
+
+业务详情提供「问 Agent」入口：把单号预填到追踪页签，但不自动提交，是否发起由用户决定。Electron 主进程仍只负责窗口与 `erp:backend-url` IPC；渲染层直连 Java API。登录后 JWT 保存在渲染层会话中，页头常驻显示「昵称 · 数据权限范围」（`desktop/src/App.vue` 的 `scopeLabel` 计算属性），让权限边界对用户可见。
 
 ### 1.2 Java 应用层（erp/，Maven 多模块）
 
@@ -23,7 +25,7 @@ Electron + Vue 3 + Element Plus + Vite，是唯一客户端（不提供独立 We
 | `erp-stock` | 批次库存、库存流水、每日快照定时任务 |
 | `erp-ap` | 应付：发票登记、三单匹配（`ApMatchPolicy`）、暂估生成与结算 |
 | `erp-agent-gateway` | 「把业务能力翻译成 Agent 可安全使用的工具」的适配层：内部工具 API、领域事件发布（`RabbitEventPublisher`）、审计 |
-| `erp-admin` | 聚合启动壳：Spring Security + JWT 认证、RBAC 与数据权限（`LoginUser` / `DataScopeResolver`）、Agent 相关 Controller（chat / entry / track / ap）、MCP Principal 下发 |
+| `erp-admin` | 聚合启动壳：Spring Security + JWT 认证、RBAC 与数据权限（`LoginUser` / `DataScopeResolver`）、`/api/biz/**` 业务查询与新建端点、Agent 相关 Controller（chat / entry / track / ap）、MCP Principal 下发 |
 
 实现风格上的三个刻意选择：
 

@@ -1,5 +1,5 @@
 <template>
-  <div class="assistant">
+  <div class="assistant" :class="{ compact }">
     <main ref="scrollBox" class="assistant-body">
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
 
@@ -110,7 +110,10 @@ import { computed, nextTick, reactive, ref } from 'vue';
 import { assistantChat, assistantChatStream } from '../api';
 import MarkdownView from '../components/MarkdownView.vue';
 
-const props = defineProps({ session: { type: Object, required: true } });
+const props = defineProps({
+  session: { type: Object, required: true },
+  compact: { type: Boolean, default: false }
+});
 
 const suggestions = [
   '最近的采购单有哪些逾期风险？',
@@ -587,5 +590,22 @@ async function scrollToBottom() {
   .composer-inner .el-button {
     width: 100%;
   }
+}
+
+/* 停靠栏内的紧凑模式 */
+.assistant.compact .intro {
+  padding: 18px 14px;
+}
+
+.assistant.compact .intro h2 {
+  font-size: 20px;
+}
+
+.assistant.compact .assistant-body {
+  padding: 14px 12px 28px;
+}
+
+.assistant.compact .msg {
+  gap: 8px;
 }
 </style>

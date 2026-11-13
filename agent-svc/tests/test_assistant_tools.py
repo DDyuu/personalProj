@@ -89,6 +89,24 @@ def test_rows_are_truncated():
     assert payload["truncated"] is True
 
 
+def test_large_tool_output_stays_valid_json():
+    rows = [{"po_no": f"PO-{i}",
+             "supplier_name": "很长的供应商名称" * 6} for i in range(250)]
+    ctx = _context()
+    tools = _tools(ctx, _deps(
+        read_view=lambda *args: {"columns": ["po_no"], "rows": rows,
+                                 "truncated": False}), ["buyer"])
+
+    text = tools["get_inventory_batches"].invoke({"material_code": "M-1"})
+    payload = json.loads(text)  # 超长输出也必须是合法 JSON
+
+    assert payload["truncated"] is True
+    assert payload["returned_rows"] == len(payload["rows"])
+    assert len(payload["rows"]) < 250
+    assert "(结果已截断)" not in text
+    assert "不要用返回行数当总数" in payload["message"]
+
+
 def test_policy_citation_is_collected_from_tool_result():
     ctx = _context()
     tools = _tools(ctx, _deps(), ["buyer"])

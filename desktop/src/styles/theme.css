@@ -514,6 +514,7 @@ textarea:focus-visible,
 }
 
 .metric {
+  min-width: 0;
   padding: 13px 15px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -536,6 +537,10 @@ textarea:focus-visible,
   font-size: 26px;
   line-height: 1.05;
   color: var(--text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  /* 极端长数值（如千万级金额）在窄卡片里允许换行，避免压到相邻卡片 */
+  overflow-wrap: anywhere;
 }
 
 .metric-note {
@@ -668,4 +673,199 @@ textarea:focus-visible,
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* --------------------------------------------------------------------------
+   业务工作区 + Agent 停靠栏
+   -------------------------------------------------------------------------- */
+
+.biz-page {
+  height: 100%;
+  overflow: auto;
+  padding: 22px 26px 40px;
+}
+
+.biz-page > * + * {
+  margin-top: 14px;
+}
+
+.biz-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.biz-toolbar .spacer {
+  margin-left: auto;
+}
+
+.biz-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 10px;
+}
+
+.biz-split {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.biz-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.agent-dock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--line-strong);
+  background: var(--surface);
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.agent-dock::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--accent);
+  opacity: 0.7;
+}
+
+.agent-dock.is-collapsed {
+  width: 56px;
+  flex: 0 0 56px;
+}
+
+.agent-dock.is-normal {
+  width: 400px;
+  flex: 0 0 400px;
+}
+
+.agent-dock.is-wide {
+  width: 60%;
+  max-width: 760px;
+  flex: 0 0 60%;
+}
+
+.agent-dock-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.agent-dock-tabs {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.agent-dock-tab {
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.agent-dock-tab.active {
+  border-color: rgba(177, 90, 42, 0.34);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-weight: 500;
+}
+
+.agent-dock-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.agent-dock-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 253, 248, 0.7);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.agent-dock-icon:hover {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+
+.agent-dock-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.agent-dock-body > * {
+  height: 100%;
+  min-height: 0;
+}
+
+.agent-dock-empty {
+  padding: 18px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.workspace-dialog .el-dialog__body {
+  max-height: 76vh;
+  overflow: auto;
+  padding-top: 4px;
+}
+
+/* 全屏预览：标题下方显示筛选条件与行数，表格占满剩余空间 */
+.table-preview-dialog .el-dialog__body {
+  padding: 8px 20px 0;
+}
+
+.table-preview-dialog .el-dialog__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.preview-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.preview-sub {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.preview-count {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
 }

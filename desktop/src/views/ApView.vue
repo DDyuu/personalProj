@@ -1,5 +1,5 @@
 <template>
-  <div class="ap page">
+  <div class="ap biz-page">
     <section class="panel">
       <div class="panel-head">
         <div class="step-head">
@@ -293,12 +293,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   approveApInvoice, generateApAccruals, getApInvoice, listApAccruals,
   listApInvoices, registerApInvoice
 } from '../api';
+import { bizNav, takeInvoiceFocus } from '../workbenchState';
 
 const props = defineProps({ session: { type: Object, required: true } });
 
@@ -375,9 +376,10 @@ const summaryText = computed(() => {
     + `跳过已结算 ${s.skippedSettled}，合计金额 ${money(s.totalAmount)}`;
 });
 
-onMounted(() => {
-  loadInvoices();
-  loadAccruals();
+onMounted(async () => {
+  await loadInvoices();
+  await loadAccruals();
+  openFocusedInvoice();
 });
 
 function currentPeriod() {
@@ -466,6 +468,16 @@ async function loadDetail(id) {
     loadingDetail.value = false;
   }
 }
+
+/** 消费来自工作台的发票焦点意图，清空状态筛选后打开详情。 */
+function openFocusedInvoice() {
+  const id = takeInvoiceFocus();
+  if (!id) return;
+  status.value = '';
+  loadInvoices().then(() => loadDetail(id));
+}
+
+watch(() => bizNav.invoiceFocusTick, openFocusedInvoice);
 
 async function approve() {
   const head = detail.value?.head;

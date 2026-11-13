@@ -1,5 +1,5 @@
 <template>
-  <div class="track page">
+  <div class="track biz-page" :class="{ compact }">
     <section class="panel">
       <div class="panel-head">
         <div class="step-head">
@@ -193,11 +193,15 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { trackIntent } from '../api';
 import TaskStatus from '../components/TaskStatus.vue';
 
-const props = defineProps({ session: { type: Object, required: true } });
+const props = defineProps({
+  session: { type: Object, required: true },
+  compact: { type: Boolean, default: false },
+  prefill: { type: String, default: '' }
+});
 
 const intent = ref('');
 const targetRef = ref('');
@@ -271,6 +275,11 @@ function submit() {
   }
   doTrack(intent.value.trim(), targetRef.value.trim());
 }
+
+// 工作台 / 业务页「问 Agent」时把目标单号预填到追踪输入框
+watch(() => props.prefill, (value) => {
+  if (value) targetRef.value = value;
+}, { immediate: true });
 
 function retryWithCandidate() {
   if (!chosenCandidate.value) return;
@@ -454,5 +463,22 @@ function retryWithCandidate() {
     height: 18px;
     margin-left: 14px;
   }
+}
+
+/* 停靠栏内的紧凑模式 */
+.track.compact {
+  padding: 14px 12px 28px;
+}
+
+.track.compact .track-form {
+  grid-template-columns: 1fr;
+}
+
+.track.compact .idle-flow {
+  display: none;
+}
+
+.track.compact .form-note {
+  display: none;
 }
 </style>
