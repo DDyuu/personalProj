@@ -6,11 +6,42 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 import psycopg
 
 from app.kb.embedder import Embedder
+
+# 中文问句没有空格，整串 ILIKE 基本命中不了制度原文；
+# 这里把长片段切成 2-3 字词，再按命中词数排序。
+_STOPWORDS = {
+    "怎么", "如何", "什么", "哪些", "是否", "要求", "规定", "处理",
+    "情况", "相关", "应该", "可以", "需要", "我们", "对于", "关于",
+}
+
+
+def _keywords(query: str) -> list[str]:
+    parts = re.split(r"[\s,，。.;；/、|：:（）()\[\]【】\"'!?！？]+", query or "")
+    words: list[str] = []
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if len(part) <= 4:
+            words.append(part)
+            continue
+        for size in (2, 3):
+            for index in range(len(part) - size + 1):
+                words.append(part[index:index + size])
+    seen: set[str] = set()
+    result: list[str] = []
+    for word in words:
+        if len(word) < 2 or word in _STOPWORDS or word in seen:
+            continue
+        seen.add(word)
+        result.append(word)
+    return result[:14]
 
 
 @dataclass
@@ -80,18 +111,23 @@ class KnowledgeStore:
                         candidates[rid] = PolicyRef(code, title, section, content, float(score))
             except Exception:
                 pass
-        # 关键词路（ILIKE，trgm 索引支撑）
+        # 关键词路：拆词后 OR ILIKE，按命中词数加权
         try:
+            words = _keywords(query) or [query]
+            clauses = " OR ".join(["content ILIKE %s"] * len(words))
+            params = [f"%{word}%" for word in words]
             with psycopg.connect(self._ro_dsn) as conn, conn.cursor() as cur:
-                like = f"%{query}%"
                 cur.execute(
-                    "SELECT id, doc_code, doc_title, section, content, 0.5 AS score "
-                    "FROM kb.policy_chunk WHERE content ILIKE %s "
-                    "ORDER BY id LIMIT %s",
-                    (like, top_k))
-                for rid, code, title, section, content, score in cur.fetchall():
-                    if rid not in candidates:
-                        candidates[rid] = PolicyRef(code, title, section, content, float(score))
+                    "SELECT id, doc_code, doc_title, section, content "
+                    f"FROM kb.policy_chunk WHERE {clauses} ORDER BY id LIMIT 50",
+                    params)
+                for rid, code, title, section, content in cur.fetchall():
+                    hits = sum(1 for word in words if word in content)
+                    score = 0.55 + min(hits, 5) * 0.05
+                    current = candidates.get(rid)
+                    if current is None or score > current.score:
+                        candidates[rid] = PolicyRef(
+                            code, title, section, content, score)
         except Exception:
             pass
         ranked = sorted(candidates.values(), key=lambda p: p.score, reverse=True)

@@ -8,4 +8,4 @@ from eval.run_entry_eval import main
 
 
 def test_entry_eval_all_cases_pass() -> None:
-    assert main() == 0
+    assert main([]) == 0

@@ -1,0 +1,6 @@
+{
+  "total": 30,
+  "accuracy": 1.0,
+  "guard_block_rate": 0.0667,
+  "scope_leak": 0
+}

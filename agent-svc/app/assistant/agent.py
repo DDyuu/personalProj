@@ -11,7 +11,9 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
+from datetime import datetime
 from typing import Any, AsyncIterator
+from zoneinfo import ZoneInfo
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langgraph.prebuilt import create_react_agent
@@ -36,15 +38,39 @@ SYSTEM_PROMPT = """你是 ERP 采购助手，服务采购员与管理员，只�
 5. 不能执行任何写操作；发现需要写操作时，提示用户走对应的业务页面。
 
 可用语义视图（query_semantic 的 view 参数，不带 sem. 前缀）：
-- v_purchase_order：采购订单头（供应商、下单日期、预计到货、状态）
-- v_inventory_batch：在库批次（物料、在库数量、库龄）
+- v_purchase_order：采购订单头（供应商、下单日期、预计到货 expected_date、状态）
+- v_purchase_order_line：采购订单行（物料、采购数量 qty、已收 received_qty、未收 open_qty）
+- v_receipt：收货单（收货日期 receipt_date、仓库、收货数量与金额）
+- v_inventory_batch：在库批次（物料、仓库、在库数量、库龄、库存金额）
+- v_stock_movement：库存流水（出入库类型、数量、发生时间）
 - v_inventory_turnover：按月物料库存周转率
-- v_material_slow_moving：呆滞物料
+- v_material_slow_moving：呆滞物料（呆滞天数 days_since_last_out）
+- v_supplier_perf：供应商表现（交付及时率 on_time_rate、采购单数、采购金额）
 - v_ap_invoice：应付发票头
 - v_ap_accrual：应付暂估
 
 按单号查询优先用 get_purchase_order / get_grn；库存动作用
-get_inventory_batches / get_stock_movement；物料名称不确定时先 match_material。"""
+get_inventory_batches / get_stock_movement；物料名称不确定时先 match_material。
+供应商及时率、排名类问题直接用 v_supplier_perf 的 on_time_rate，不要自己拼收货日期。"""
+
+
+def _today() -> str:
+    return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
+
+
+def _system_prompt() -> str:
+    """在基础提示词上补运行时事实，避免模型声称缺少日期基准。"""
+    return (
+        f"{SYSTEM_PROMPT}\n\n"
+        f"当前日期：{_today()}（Asia/Shanghai）。\n"
+        "涉及逾期、超期、最近 N 天、今年、上个月等相对时间时，一律以该日期为今天，"
+        "不要声称缺少当前日期基准。\n"
+        "工具返回 truncated=true 表示结果被截断：不要把截断后的行数当作总数，"
+        "需要精确条数时调用 count_semantic；问“多少种/多少个不同”时用 "
+        "distinct_by 做去重计数；无法拿到全量时明确说明是部分数据。\n"
+        "不确定视图里有哪些列时先调用 describe_view，不要猜字段名。\n"
+        "回答先给结论，再列关键数据或依据；不要在正文里输出原始 SQL。"
+    )
 
 
 def _content(message: BaseMessage) -> str:
@@ -111,7 +137,7 @@ def run_assistant(question: str, history: list[dict] | None,
 
     agent = create_react_agent(
         model, tools,
-        prompt=SystemMessage(content=SYSTEM_PROMPT),
+        prompt=SystemMessage(content=_system_prompt()),
         version="v2",
     )
     messages = _history_messages(
@@ -189,7 +215,7 @@ async def stream_assistant(question: str, history: list[dict] | None,
 
     agent = create_react_agent(
         model, tools,
-        prompt=SystemMessage(content=SYSTEM_PROMPT),
+        prompt=SystemMessage(content=_system_prompt()),
         version="v2",
     )
     messages = _history_messages(

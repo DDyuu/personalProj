@@ -558,7 +558,11 @@ async function scrollToBottom() {
 .msg {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
+  width: 100%;
+  max-width: 940px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .msg.user {
@@ -585,15 +589,24 @@ async function scrollToBottom() {
   color: var(--accent-deep);
 }
 
+/* 无气泡框后正文上移，头像跟随首行对齐 */
+.msg.assistant .msg-avatar {
+  margin-top: 6px;
+}
+
 .bubble-wrap {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-width: min(76%, 780px);
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .msg.user .bubble-wrap {
+  flex: 0 1 auto;
   align-items: flex-end;
+  max-width: min(76%, 680px);
 }
 
 .msg-role {
@@ -618,6 +631,15 @@ async function scrollToBottom() {
   border-color: rgba(177, 90, 42, 0.24);
   border-radius: 14px 4px 14px 14px;
   background: var(--accent-soft);
+}
+
+/* AI 回复不使用气泡框，正文直接铺在页面上 */
+.msg.assistant .bubble {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .text {

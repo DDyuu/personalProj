@@ -78,14 +78,14 @@ def test_scope_error_becomes_readable_error():
 
 
 def test_rows_are_truncated():
-    rows = [{"material_code": f"M-{i}"} for i in range(60)]
+    rows = [{"material_code": f"M-{i}"} for i in range(250)]
     ctx = _context()
     tools = _tools(ctx, _deps(
         read_view=lambda *args: {"rows": rows, "truncated": False}), ["buyer"])
     payload = json.loads(
         tools["get_inventory_batches"].invoke({"material_code": "M-1"}))
 
-    assert len(payload["rows"]) == 50
+    assert len(payload["rows"]) == 200
     assert payload["truncated"] is True
 
 

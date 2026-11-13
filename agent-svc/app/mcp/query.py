@@ -98,3 +98,19 @@ def build_semantic_query(
         statement = statement.order_by(exp.column(order_by))
 
     return statement.limit(min(int(limit), max_rows)).sql(dialect="postgres")
+
+
+def build_count_query(view: str, filters: list[dict] | None,
+                      tables: list[TableMeta],
+                      distinct_by: str | None = None) -> str:
+    """同条件精确计数；distinct_by 存在时按该列去重计数。"""
+    table = _table(tables, view)
+    if distinct_by:
+        _column(table, distinct_by)
+        target = exp.Count(this=exp.Distinct(expressions=[exp.column(distinct_by)]))
+    else:
+        target = exp.Count(this=exp.Star())
+    statement = exp.select(exp.alias_(target, "total")).from_(f"sem.{view}")
+    for item in filters or []:
+        statement = statement.where(_condition(item, table))
+    return statement.sql(dialect="postgres")

@@ -16,12 +16,12 @@ from langchain_core.tools import tool
 from app.assistant.context import AssistantContext
 from app.config import settings
 from app.kb.client import KbClient
-from app.semantic.read import read_fixed, read_scoped
+from app.semantic.read import count_scoped, describe_view, read_fixed, read_scoped
 from app.semantic.scope import ScopeError
 from app.track.tools import TrackTools
 
-MAX_ROWS = 50
-MAX_CHARS = 4000
+MAX_ROWS = 200
+MAX_CHARS = 12000
 
 ORDER_COLUMNS = ["po_no", "supplier_name", "order_date", "expected_date", "status"]
 GRN_COLUMNS = ["grn_no", "po_no", "receipt_date", "warehouse_name", "status"]
@@ -31,8 +31,8 @@ AP_ACCRUAL_COLUMNS = ["period", "po_no", "supplier_name", "material_code",
                       "material_name", "qty", "unit_price", "status"]
 
 COMMON_TOOLS = [
-    "query_semantic", "get_purchase_order", "get_grn",
-    "get_inventory_batches", "get_stock_movement", "match_material",
+    "query_semantic", "count_semantic", "describe_view", "get_purchase_order",
+    "get_grn", "get_inventory_batches", "get_stock_movement", "match_material",
     "search_policy",
 ]
 ADMIN_TOOLS = COMMON_TOOLS + ["get_ap_invoice", "list_ap_accruals", "search_cases"]
@@ -46,6 +46,8 @@ class AssistantDeps:
     stock_movement: Callable[..., dict]
     search_policy: Callable[..., dict]
     search_cases: Callable[..., dict]
+    count_view: Callable[..., dict] | None = None
+    describe_view: Callable[..., dict] | None = None
 
 
 def build_deps(principal, run_id: str) -> AssistantDeps:
@@ -59,6 +61,9 @@ def build_deps(principal, run_id: str) -> AssistantDeps:
             principal, view, filters, columns, order_by, limit),
         read_fixed=lambda view, columns, filters, limit: read_fixed(
             principal, view, columns, filters, limit),
+        count_view=lambda view, filters, distinct_by=None: count_scoped(
+            principal, view, filters, distinct_by),
+        describe_view=describe_view,
         match_material=lambda keyword, po_no=None: track.match_material(
             "", keyword, po_no),
         stock_movement=lambda material_code, days=30: track.get_stock_movement(
@@ -161,18 +166,58 @@ def build_tools(ctx: AssistantContext, deps: AssistantDeps,
         @tool("query_semantic")
         def query_semantic(view: str, filters: list[dict] | None = None,
                            columns: list[str] | None = None,
-                           limit: int = 50) -> str:
+                           limit: int = MAX_ROWS) -> str:
             """查询受限语义视图。view 只能是 v_ 前缀目录视图，filters 为
-            [{"column": 列, "op": "=", "value": 值}]，敏感列会被拒绝。"""
+            [{"column": 列, "op": "=", "value": 值}]，敏感列会被拒绝。
+            返回 truncated=true 时表示只返回了部分行。"""
             view = (view or "").strip()
             if view.startswith("sem."):
                 view = view[4:]
             args = {"view": view, "filters": filters,
                     "columns": columns, "limit": limit}
-            return _run(ctx, "query_semantic", args,
-                        lambda: deps.read_view(view, filters, columns, None,
-                                               min(max(int(limit), 1), MAX_ROWS)))
+
+            def _query() -> dict:
+                result = deps.read_view(view, filters, columns, None,
+                                        min(max(int(limit), 1), MAX_ROWS))
+                # 截断时补一个精确总数，避免模型拿前 N 行当全量
+                if (isinstance(result, dict) and result.get("truncated")
+                        and deps.count_view):
+                    try:
+                        result["total_rows"] = deps.count_view(view, filters).get("total")
+                    except Exception:  # noqa: BLE001 - 统计失败不影响主查询
+                        pass
+                return result
+
+            return _run(ctx, "query_semantic", args, _query)
         tools.append(query_semantic)
+
+    if "count_semantic" in names and deps.count_view:
+        @tool("count_semantic")
+        def count_semantic(view: str, filters: list[dict] | None = None,
+                           distinct_by: str | None = None) -> str:
+            """统计满足条件的行数（不受行数上限影响）。问“多少条/多少张”直接计数；
+            问“多少种/多少个不同 X”时把 X 的列名传给 distinct_by 做去重计数。"""
+            view = (view or "").strip()
+            if view.startswith("sem."):
+                view = view[4:]
+            distinct_by = (distinct_by or "").strip() or None
+            args = {"view": view, "filters": filters, "distinctBy": distinct_by}
+            return _run(ctx, "count_semantic", args,
+                        lambda: deps.count_view(view, filters, distinct_by))
+        tools.append(count_semantic)
+
+    if "describe_view" in names and deps.describe_view:
+        @tool("describe_view")
+        def describe_view(view: str) -> str:
+            """查看语义视图有哪些列及中文含义。写 filters 或 columns 前先调用，
+            不要猜字段名（例如到货日期是 expected_date）。"""
+            view = (view or "").strip()
+            if view.startswith("sem."):
+                view = view[4:]
+            args = {"view": view}
+            return _run(ctx, "describe_view", args,
+                        lambda: deps.describe_view(view))
+        tools.append(describe_view)
 
     if "get_purchase_order" in names:
         @tool("get_purchase_order")

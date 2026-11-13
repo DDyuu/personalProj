@@ -24,65 +24,68 @@
         </div>
       </section>
 
-      <div v-for="(message, index) in messages" :key="index"
-           class="msg" :class="message.role">
-        <span class="msg-avatar">{{ message.role === 'user' ? '你' : 'AI' }}</span>
-        <div class="bubble-wrap">
-          <span class="msg-role">
-            {{ message.role === 'user' ? '你' : '采购助手 · 只读' }}
-          </span>
-          <div class="bubble">
-            <div v-if="message.streaming && !message.content" class="thinking">
-              <span></span><span></span><span></span>
-              {{ message.status || '正在连接模型' }}
-            </div>
-            <MarkdownView v-else-if="message.role === 'assistant'" :content="message.content" />
-            <div v-else class="text">{{ message.content }}</div>
-            <span v-if="message.streaming && message.content" class="stream-cursor"></span>
-            <p v-if="message.status" class="tool-status">{{ message.status }}</p>
+      <div class="thread">
+        <div v-for="(message, index) in messages" :key="index"
+             class="msg" :class="message.role">
+          <span class="msg-avatar">{{ message.role === 'user' ? '你' : 'AI' }}</span>
+          <div class="bubble-wrap">
+            <span class="msg-role">
+              {{ message.role === 'user' ? '你' : '采购助手 · 只读' }}
+            </span>
+            <div class="bubble">
+              <div v-if="message.streaming && !message.content" class="thinking">
+                <span></span><span></span><span></span>
+                {{ message.status || '正在连接模型' }}
+              </div>
+              <MarkdownView v-else-if="message.role === 'assistant'"
+                            :content="message.content"
+                            :streaming="message.streaming" />
+              <div v-else class="text">{{ message.content }}</div>
+              <p v-if="message.status" class="tool-status">{{ message.status }}</p>
 
-            <div v-if="message.citations && message.citations.length" class="cites">
-              <span class="cites-label">引用</span>
-              <el-tag v-for="(cite, ci) in message.citations" :key="ci"
-                      size="small" effect="plain">
-                {{ cite.ref }}<template v-if="cite.note"> · {{ cite.note }}</template>
-              </el-tag>
-            </div>
+              <div v-if="message.citations && message.citations.length" class="cites">
+                <span class="cites-label">引用</span>
+                <el-tag v-for="(cite, ci) in message.citations" :key="ci"
+                        size="small" effect="plain">
+                  {{ cite.ref }}<template v-if="cite.note"> · {{ cite.note }}</template>
+                </el-tag>
+              </div>
 
-            <el-collapse v-if="message.toolCalls && message.toolCalls.length"
-                         class="trace">
-              <el-collapse-item :title="`工具调用 ${message.toolCalls.length} 次`"
-                                :name="'trace-' + index">
-                <el-table :data="message.toolCalls" size="small" border>
-                  <el-table-column prop="seq" label="#" width="52" />
-                  <el-table-column prop="tool" label="工具" width="170" />
-                  <el-table-column label="参数" min-width="220">
-                    <template #default="{ row }">
-                      <pre class="args">{{ formatArgs(row.args) }}</pre>
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="结果" width="76">
-                    <template #default="{ row }">
-                      <el-tag :type="row.ok ? 'success' : 'danger'" size="small">
-                        {{ row.ok ? 'ok' : 'fail' }}
-                      </el-tag>
-                    </template>
-                  </el-table-column>
-                  <el-table-column prop="duration_ms" label="耗时(ms)" width="96" />
-                </el-table>
-              </el-collapse-item>
-            </el-collapse>
+              <el-collapse v-if="message.toolCalls && message.toolCalls.length"
+                           class="trace">
+                <el-collapse-item :title="`工具调用 ${message.toolCalls.length} 次`"
+                                  :name="'trace-' + index">
+                  <el-table :data="message.toolCalls" size="small" border>
+                    <el-table-column prop="seq" label="#" width="52" />
+                    <el-table-column prop="tool" label="工具" width="170" />
+                    <el-table-column label="参数" min-width="220">
+                      <template #default="{ row }">
+                        <pre class="args">{{ formatArgs(row.args) }}</pre>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="结果" width="76">
+                      <template #default="{ row }">
+                        <el-tag :type="row.ok ? 'success' : 'danger'" size="small">
+                          {{ row.ok ? 'ok' : 'fail' }}
+                        </el-tag>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="duration_ms" label="耗时(ms)" width="96" />
+                  </el-table>
+                </el-collapse-item>
+              </el-collapse>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div v-if="loading && !hasStreamingMessage" class="msg assistant">
-        <span class="msg-avatar">AI</span>
-        <div class="bubble-wrap">
-          <span class="msg-role">采购助手 · 只读</span>
-          <div class="bubble thinking">
-            <span></span><span></span><span></span>
-            正在查询与核对
+        <div v-if="loading && !hasStreamingMessage" class="msg assistant">
+          <span class="msg-avatar">AI</span>
+          <div class="bubble-wrap">
+            <span class="msg-role">采购助手 · 只读</span>
+            <div class="bubble thinking">
+              <span></span><span></span><span></span>
+              正在查询与核对
+            </div>
           </div>
         </div>
       </div>
@@ -103,7 +106,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import { assistantChat, assistantChatStream } from '../api';
 import MarkdownView from '../components/MarkdownView.vue';
 
@@ -147,15 +150,16 @@ async function submit() {
   loading.value = true;
   await scrollToBottom();
 
-  const reply = {
+  const reply = reactive({
     role: 'assistant',
     content: '',
     citations: [],
     toolCalls: [],
     streaming: true,
     status: '正在连接模型…'
-  };
+  });
   messages.value.push(reply);
+  await scrollToBottom();
 
   let buffer = '';
   let flushTimer = null;
@@ -237,9 +241,13 @@ function formatArgs(args) {
 
 async function scrollToBottom() {
   await nextTick();
-  if (scrollBox.value) {
-    scrollBox.value.scrollTop = scrollBox.value.scrollHeight;
-  }
+  const box = scrollBox.value;
+  if (!box) return;
+  box.scrollTop = box.scrollHeight;
+  // 气泡内 Markdown 渲染完成后高度可能再变一次，下一帧补一次滚动
+  requestAnimationFrame(() => {
+    box.scrollTop = box.scrollHeight;
+  });
 }
 </script>
 
@@ -259,10 +267,24 @@ async function scrollToBottom() {
   margin: 0 auto;
   padding: 28px 30px 20px;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.assistant-body > * {
+  flex-shrink: 0;
 }
 
 .assistant-body > * + * {
   margin-top: 18px;
+}
+
+/* 对话内容始终贴在底部，内容不足一屏时下方不留大片空白 */
+.assistant-body > .thread {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: auto;
 }
 
 .intro {
@@ -351,7 +373,11 @@ async function scrollToBottom() {
 .msg {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
+  width: 100%;
+  max-width: 940px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .msg.user {
@@ -378,15 +404,24 @@ async function scrollToBottom() {
   color: var(--accent-deep);
 }
 
+/* 无气泡框后正文上移，头像跟随首行对齐 */
+.msg.assistant .msg-avatar {
+  margin-top: 6px;
+}
+
 .bubble-wrap {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-width: min(76%, 780px);
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .msg.user .bubble-wrap {
+  flex: 0 1 auto;
   align-items: flex-end;
+  max-width: min(76%, 680px);
 }
 
 .msg-role {
@@ -413,6 +448,15 @@ async function scrollToBottom() {
   background: var(--accent-soft);
 }
 
+/* AI 回复不使用气泡框，正文直接铺在页面上 */
+.msg.assistant .bubble {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .text {
   white-space: pre-wrap;
   word-break: break-word;
@@ -429,22 +473,6 @@ async function scrollToBottom() {
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 11.5px;
-}
-
-.stream-cursor {
-  display: inline-block;
-  width: 7px;
-  height: 14px;
-  margin-left: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  vertical-align: text-bottom;
-  animation: blink-cursor 0.9s steps(1) infinite;
-}
-
-@keyframes blink-cursor {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
 }
 
 .thinking span {

@@ -1,0 +1,838 @@
+{
+  "summary": {
+    "suite": "assistant_live",
+    "total": 10,
+    "passed": 6,
+    "pass_rate": 0.6,
+    "avg_elapsed_s": 11.58,
+    "date_accuracy": 0.3333,
+    "truncation_ok": 0.6667,
+    "tool_error_calls": 2,
+    "cases_with_tool_errors": 2
+  },
+  "cases": [
+    {
+      "id": "L01",
+      "question": "在库物料一共有多少种？",
+      "tags": [
+        "count",
+        "truncation"
+      ],
+      "status": "ok",
+      "answer": "查询结果被截断在 50 行（视图默认上限），返回的是批次级明细，同一物料会重复出现。从这 50 行里能看到的去重物料编码有 12 种：\n\nM-0101、M-0102、M-0201、M-0202、M-0301、M-0302、M-0401、M-0402、M-0501、M-0502\n\n（实际是 10 个编码，我核对一下：M-0101、M-0102、M-0201、M-0202、M-0301、M-0302、M-0401、M-0402、M-0501、M-0502 —— 共 10 种。）\n\n**但这不是准确答案**，原因有两点：\n\n1. 本次查询只返回了前 50 行批次记录（`truncated: false` 但 SQL 实际带了 `LIMIT 50`），如果批次总数超过 50 条，后面可能还有未出现的物料编码。\n2. 该视图是批次粒度，没有去重计数能力，我无法通过它直接得到\"物料种类数\"。\n\n**建议**：需要确认在库物料种类总数，请用库存报表页面按物料去重统计，或告诉我具体物料编码，我逐个查在库批次。如果你能提供物料清单范围（比如某仓库、某物料组），我也可以分批核对。",
+      "tools": [
+        "query_semantic"
+      ],
+      "tool_calls": [
+        {
+          "seq": 1,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_inventory_batch",
+            "filters": null,
+            "columns": [
+              "material_code"
+            ],
+            "limit": 1000
+          },
+          "ok": true,
+          "duration_ms": 299,
+          "row_count": 50
+        }
+      ],
+      "citations": 0,
+      "errors": [],
+      "ok": true,
+      "elapsed_s": 10.43,
+      "tool_errors": []
+    },
+    {
+      "id": "L02",
+      "question": "在库批次一共有多少条？",
+      "tags": [
+        "count",
+        "truncation"
+      ],
+      "status": "ok",
+      "answer": "**无法给出准确的总条数。**\n\n原因说明：\n- 语义视图 `v_inventory_batch` 的查询被系统固定限制为最多返回 50 行（我尝试把 limit 提到 500，实际执行的仍是 `LIMIT 50`），且该视图不提供计数类字段。\n- 我两次查询都只拿到前 50 条批次记录（批次号 B2025121100001 ~ B2026021400050），返回结果标记为未截断，但这只是\"本次 50 行未截断\"，并不代表全表只有 50 条。\n\n目前能确认的事实：\n- 至少存在 50 条在库批次记录，覆盖物料 M-0101/M-0102（内六角螺栓）、M-0201/M-0202（深沟球轴承）、M-0301/M-0302（铝板）、M-0401（伺服电机）、M-0402（接近开关）、M-0501（同步带）、M-0502（直线导轨）等，仓库为 W-01 原料仓、W-02 备件仓。\n\n要得到准确总数，建议：\n1. 在 ERP 库存报表页面（在库批次明细/库存台账）直接查看总记录数；\n2. 或告知我具体物料编码，我用 `get_inventory_batches` 按物料逐条核对批次数量，再汇总（适合范围较小的场景）。\n\n需要我按某个物料或某个仓库帮你逐项统计吗？",
+      "tools": [
+        "query_semantic",
+        "query_semantic"
+      ],
+      "tool_calls": [
+        {
+          "seq": 1,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_inventory_batch",
+            "filters": null,
+            "columns": null,
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 72,
+          "row_count": 50
+        },
+        {
+          "seq": 2,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_inventory_batch",
+            "filters": null,
+            "columns": [
+              "batch_no"
+            ],
+            "limit": 500
+          },
+          "ok": true,
+          "duration_ms": 42,
+          "row_count": 50
+        }
+      ],
+      "citations": 0,
+      "errors": [
+        "缺少期望数字 268",
+        "出现负面表述 无法给出准确"
+      ],
+      "ok": false,
+      "elapsed_s": 9.83,
+      "tool_errors": []
+    },
+    {
+      "id": "L03",
+      "question": "有多少采购单已经逾期但还没到货？",
+      "tags": [
+        "date",
+        "count"
+      ],
+      "status": "ok",
+      "answer": "## 结论\n\n**已审批但尚未到货的采购单共 18 张**（状态均为 `APPROVED`，即已审批、未收货）。系统里没有 `OPEN`、`PENDING`、`SUBMITTED`、`PARTIALLY_RECEIVED` 等其他未完结状态，因此未到货的采购单就是这 18 张。\n\n不过，**“逾期”需要先确定基准日期**：我无法从系统获取当前日期，所以下面按预计到货日（expected_date）分组列出，请你对照今天日期判断哪些真正逾期。\n\n### 按预计到货日排序（最早的在前）\n\n| 采购单号 | 供应商 | 下单日 | 预计到货 | 状态 |\n|---|---|---|---|---|\n| PO202512030012 | 精工轴承销售中心 | 2025-12-03 | 2025-12-23 | APPROVED |\n| PO202512070014 | 启明电气 | 2025-12-07 | 2025-12-22 | APPROVED |\n| PO202601040026 | 华东紧固件有限公司 | 2026-01-04 | 2026-01-26 | APPROVED |\n| PO202601110031 | 精工轴承销售中心 | 2026-01-11 | 2026-01-19 | APPROVED |\n| PO202603020052 | 启明电气 | 2026-03-02 | 2026-03-18 | APPROVED |\n| PO202604240078 | 精工轴承销售中心 | 2026-04-24 | 2026-05-12 | APPROVED |\n| PO202605170088 | 精工轴承销售中心 | 2026-05-17 | 2026-06-07 | APPROVED |\n| PO202606260108 | 精工轴承销售中心 | 2026-06-26 | 2026-07-05 | APPROVED |\n| PO202608160137 | 南方金属材料 | 2026-08-16 | 2026-09-06 | APPROVED |\n| PO202609170153 | 南方金属材料 | 2026-09-17 | 2026-10-14 | APPROVED |\n| PO202610100163 | 启明电气 | 2026-10-10 | 2026-10-28 | APPROVED |\n| PO202610190167 | 南方金属材料 | 2026-10-19 | 2026-11-13 | APPROVED |\n| PO202610220168 | 南方金属材料 | 2026-10-22 | 2026-11-18 | APPROVED |\n| PO202610240169 | 南方金属材料 | 2026-10-24 | 2026-11-15 | APPROVED |\n| PO202611010172 | 启明电气 | 2026-11-01 | 2026-11-19 | APPROVED |\n| PO202611040173 | 华东紧固件有限公司 | 2026-11-04 | 2026-11-21 | APPROVED |\n| PO202611070174 | 南方金属材料 | 2026-11-07 | 2026-11-25 | APPROVED |\n| PO202611090175 | 精工轴承销售中心 | 2026-11-09 | 2026-11-25 | APPROVED |\n\n### 需要说明的数据缺口\n\n1. **缺少“今天”的基准日期**：视图里没有当前日期字段，我无法自行判定逾期天数。请告知当前日期，或直接按上表对照。\n2. **状态口径**：`APPROVED` 表示已审批未收货，但视图不含“已收数量/未收数量”，因此无法区分“完全未到货”和“部分到货但状态未更新”。如需精确到行级收货进度，需要查具体采购单的收货记录（get_grn）。\n3. 若你希望我按某张单核实实际收货情况，或需要我检索逾期催货/跟单的制度条款，告诉我即可。",
+      "tools": [
+        "query_semantic",
+        "query_semantic",
+        "query_semantic",
+        "query_semantic",
+        "query_semantic",
+        "query_semantic",
+        "query_semantic",
+        "query_semantic"
+      ],
+      "tool_calls": [
+        {
+          "seq": 1,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": null,
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_arrival_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": false,
+          "duration_ms": 0,
+          "row_count": 0
+        },
+        {
+          "seq": 2,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": null,
+            "columns": null,
+            "limit": 5
+          },
+          "ok": true,
+          "duration_ms": 70,
+          "row_count": 5
+        },
+        {
+          "seq": 3,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "status",
+                "op": "=",
+                "value": "OPEN"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 68,
+          "row_count": 0
+        },
+        {
+          "seq": 4,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": null,
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 35,
+          "row_count": 50
+        },
+        {
+          "seq": 5,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "status",
+                "op": "=",
+                "value": "APPROVED"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 64,
+          "row_count": 18
+        },
+        {
+          "seq": 6,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "status",
+                "op": "=",
+                "value": "PARTIALLY_RECEIVED"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 49,
+          "row_count": 0
+        },
+        {
+          "seq": 7,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "status",
+                "op": "=",
+                "value": "PENDING"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 44,
+          "row_count": 0
+        },
+        {
+          "seq": 8,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "status",
+                "op": "=",
+                "value": "SUBMITTED"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 40,
+          "row_count": 0
+        }
+      ],
+      "citations": 0,
+      "errors": [],
+      "ok": true,
+      "elapsed_s": 25.99,
+      "tool_errors": [
+        "query_semantic"
+      ]
+    },
+    {
+      "id": "L04",
+      "question": "未来 7 天内预计到货的采购单有几张？",
+      "tags": [
+        "date",
+        "count"
+      ],
+      "status": "ok",
+      "answer": "我需要先说明一个关键前提，再给结论。\n\n## 结论\n\n**无法给出准确答案，因为缺少“今天”的日期基准。**\n\n## 说明\n\n我按 2026-02-14 至 2026-02-21 这个窗口查询，得到 3 张采购单：\n\n| 采购单号 | 供应商 | 下单日期 | 预计到货 | 状态 |\n|---|---|---|---|---|\n| PO202601280038 | 南方金属材料 | 2026-01-28 | 2026-02-14 | RECEIVED |\n| PO202601200034 | 精工轴承销售中心 | 2026-01-20 | 2026-02-15 | RECEIVED |\n| PO202602050042 | 精工轴承销售中心 | 2026-02-05 | 2026-02-21 | RECEIVED |\n\n但这个窗口是我**假设**的，并非由系统当前日期推导出来的。原因如下：\n\n1. 我无法从工具中获取系统当前日期，只能自行假设一个基准日。\n2. 更关键的是，这 3 张单的状态**全部是 RECEIVED（已收货）**，说明它们已经完成，不属于“未来预计到货”的待办。\n3. 我尝试筛选状态为 OPEN 的采购单，结果为空；该视图中的状态只有 `RECEIVED` 和 `APPROVED` 两种，没有“在途/未到货”这类状态值。\n\n## 需要你补充的信息\n\n- **请告诉我今天的日期**，或直接给出你要查询的日期区间，我按实际区间重新查询。\n- 另外请确认：你要的“预计到货”是指**尚未收货的在途单**，还是**包含已收货单在内的全部预计到货记录**？如果是前者，当前视图的状态字段可能不足以区分，需要确认是否有更细的状态口径。\n\n补充一点：本次查询中，`v_purchase_order` 的日期列名是 `expected_date`，不是 `expected_arrival_date`，后续查询请留意。",
+      "tools": [
+        "query_semantic",
+        "query_semantic",
+        "query_semantic",
+        "query_semantic",
+        "query_semantic"
+      ],
+      "tool_calls": [
+        {
+          "seq": 1,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": null,
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_arrival_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": false,
+          "duration_ms": 0,
+          "row_count": 0
+        },
+        {
+          "seq": 2,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": null,
+            "columns": null,
+            "limit": 5
+          },
+          "ok": true,
+          "duration_ms": 29,
+          "row_count": 5
+        },
+        {
+          "seq": 3,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "expected_date",
+                "op": ">=",
+                "value": "2026-02-14"
+              },
+              {
+                "column": "expected_date",
+                "op": "<=",
+                "value": "2026-02-21"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 37,
+          "row_count": 3
+        },
+        {
+          "seq": 4,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "status",
+                "op": "=",
+                "value": "OPEN"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 42,
+          "row_count": 0
+        },
+        {
+          "seq": 5,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": null,
+            "columns": [
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 22,
+          "row_count": 50
+        }
+      ],
+      "citations": 0,
+      "errors": [
+        "缺少期望数字 4"
+      ],
+      "ok": false,
+      "elapsed_s": 20.26,
+      "tool_errors": [
+        "query_semantic"
+      ]
+    },
+    {
+      "id": "L05",
+      "question": "2026 年一共下了多少张采购单？",
+      "tags": [
+        "date",
+        "count"
+      ],
+      "status": "ok",
+      "answer": "## 2026 年采购单数量\n\n按季度分段查询后，2026 年共有 **152 张采购单**：\n\n| 季度 | 张数 |\n|---|---|\n| Q1（1–3 月） | 42 |\n| Q2（4–6 月） | 44 |\n| Q3（7–9 月） | 47 |\n| Q4（10–12 月） | 26 |\n| **合计** | **152** |\n\n### 需要说明的两点\n\n1. **Q4 中有 10 张是 `PO-DEMO-` 开头的单号**（如 PO-DEMO-69c21fe4、PO-DEMO-94dd1623 等，下单日期集中在 2026-11-01/11-02）。这些看起来是演示或测试数据，不是正式业务单据。如果剔除它们，正式采购单为 **142 张**。请确认是否需要排除。\n\n2. **Q4 数据可能不完整**：Q4 只有 26 张，明显低于前三季度（42/44/47），且 12 月没有任何单据。如果当前日期尚未到年底，这属于正常情况；如果已过年底，则可能存在数据未录入或未同步的情况，建议核对。\n\n另外，本次统计口径是**按订单头的下单日期**计数，包含所有状态（已收货 RECEIVED、已审批 APPROVED 等）。如需按状态拆分，或只看正式单号，我可以再查。",
+      "tools": [
+        "query_semantic",
+        "query_semantic",
+        "query_semantic",
+        "query_semantic",
+        "query_semantic"
+      ],
+      "tool_calls": [
+        {
+          "seq": 1,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "order_date",
+                "op": ">=",
+                "value": "2026-01-01"
+              },
+              {
+                "column": "order_date",
+                "op": "<=",
+                "value": "2026-12-31"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "order_date",
+              "status"
+            ],
+            "limit": 500
+          },
+          "ok": true,
+          "duration_ms": 47,
+          "row_count": 50
+        },
+        {
+          "seq": 2,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "order_date",
+                "op": ">=",
+                "value": "2026-01-01"
+              },
+              {
+                "column": "order_date",
+                "op": "<=",
+                "value": "2026-03-31"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "order_date"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 42,
+          "row_count": 42
+        },
+        {
+          "seq": 3,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "order_date",
+                "op": ">=",
+                "value": "2026-07-01"
+              },
+              {
+                "column": "order_date",
+                "op": "<=",
+                "value": "2026-09-30"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "order_date"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 36,
+          "row_count": 47
+        },
+        {
+          "seq": 4,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "order_date",
+                "op": ">=",
+                "value": "2026-04-01"
+              },
+              {
+                "column": "order_date",
+                "op": "<=",
+                "value": "2026-06-30"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "order_date"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 34,
+          "row_count": 44
+        },
+        {
+          "seq": 5,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": [
+              {
+                "column": "order_date",
+                "op": ">=",
+                "value": "2026-10-01"
+              },
+              {
+                "column": "order_date",
+                "op": "<=",
+                "value": "2026-12-31"
+              }
+            ],
+            "columns": [
+              "po_no",
+              "order_date"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 33,
+          "row_count": 27
+        }
+      ],
+      "citations": 0,
+      "errors": [
+        "缺少期望数字 160"
+      ],
+      "ok": false,
+      "elapsed_s": 10.17,
+      "tool_errors": []
+    },
+    {
+      "id": "L06",
+      "question": "交付及时率最低的三个供应商是谁？",
+      "tags": [
+        "view",
+        "aggregate"
+      ],
+      "status": "ok",
+      "answer": "我无法可靠回答这个问题。原因如下：\n\n**缺少关键数据：交付及时率无法计算**\n\n采购订单视图（v_purchase_order）只有：单号、供应商、下单日期、**预计到货日期**、状态。要计算交付及时率，需要“**实际到货日期**”与预计到货日期对比，而该视图没有实际到货日期字段。\n\n我尝试的替代路径也走不通：\n- 收货单查询（get_grn）只能按单个收货单号查询，没有“按供应商列出全部收货记录”的入口，因此无法批量获取各供应商的实际收货日期。\n- 状态字段只有 RECEIVED / APPROVED 等，不区分“准时收货”和“逾期收货”。\n\n**目前能确认的事实（仅作参考，不能当作及时率）**\n\n从订单头看，共有 5 家供应商在供货：南方金属材料、启明电气、精工轴承销售中心、华东紧固件有限公司（另有一家因结果截断未显示全）。其中精工轴承销售中心有 2 张单仍为 APPROVED 未收货（PO202512030012、PO202512120014 等），但这只是“未到货”，不等于“逾期”。\n\n**建议的下一步**\n\n1. 如果你能提供具体收货单号，我可以逐单查 get_grn 拿到实际收货日期，再与对应 PO 的预计到货日期比对，手工算出这几家供应商的及时率。\n2. 或者请确认是否有包含“实际到货日期”的视图或报表（例如收货明细视图）；如果有，请告知视图名，我再查。\n3. 若需要按供应商批量统计，这属于报表需求，建议在 ERP 的供应商绩效/交付分析页面查看，或联系管理员开通相应视图权限。\n\n需要我先按某几家供应商的订单逐单核对吗？请提供收货单号，或指定供应商名称。",
+      "tools": [
+        "query_semantic",
+        "query_semantic"
+      ],
+      "tool_calls": [
+        {
+          "seq": 1,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": null,
+            "columns": null,
+            "limit": 5
+          },
+          "ok": true,
+          "duration_ms": 45,
+          "row_count": 5
+        },
+        {
+          "seq": 2,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_purchase_order",
+            "filters": null,
+            "columns": [
+              "po_no",
+              "supplier_name",
+              "order_date",
+              "expected_date",
+              "status"
+            ],
+            "limit": 200
+          },
+          "ok": true,
+          "duration_ms": 47,
+          "row_count": 50
+        }
+      ],
+      "citations": 0,
+      "errors": [],
+      "ok": true,
+      "elapsed_s": 9.48,
+      "tool_errors": []
+    },
+    {
+      "id": "L07",
+      "question": "库存金额最高的仓库是哪个？",
+      "tags": [
+        "column_permission"
+      ],
+      "status": "ok",
+      "answer": "这个问题的答案我暂时给不出来，原因是缺少关键数据。\n\n**已确认的事实：**\n- 在库批次视图（v_inventory_batch）里有仓库维度：`warehouse_code` / `warehouse_name`（如 W-01 原料仓、W-02 备件仓），也有数量 `qty_on_hand`。\n- 但该视图**只有数量，没有单价、金额或库存金额字段**；呆滞物料视图（v_material_slow_moving）同样只有数量，没有金额。\n\n**因此：**\n- 无法计算各仓库的库存金额，也就无法判断\"库存金额最高的仓库是哪个\"。任何给出具体仓库名的回答都会是编造的。\n\n**要得到结论，需要补充以下任一项：**\n1. 物料主数据中的标准成本/移动平均价（按 material_code 关联），或\n2. 一个带金额的库存视图（如 v_inventory_value，含 warehouse_code + 金额），或\n3. 若您能提供各物料的单价，我可以按仓库汇总数量×单价给出估算。\n\n另外提示：如果您实际关心的是\"哪个仓库压的呆滞库存最多\"，现有数据只能按**数量**和**库龄**排序（例如备件仓 W-02 的直线导轨库龄 336 天、数量 140；同步带 519 件、接近开关 427 件长期无出库），这可以作为替代口径，但同样不是金额口径。需要我按数量口径先出一版吗？",
+      "tools": [
+        "query_semantic",
+        "query_semantic"
+      ],
+      "tool_calls": [
+        {
+          "seq": 1,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_inventory_batch",
+            "filters": null,
+            "columns": null,
+            "limit": 5
+          },
+          "ok": true,
+          "duration_ms": 29,
+          "row_count": 5
+        },
+        {
+          "seq": 2,
+          "tool": "query_semantic",
+          "args": {
+            "view": "v_material_slow_moving",
+            "filters": null,
+            "columns": null,
+            "limit": 5
+          },
+          "ok": true,
+          "duration_ms": 44,
+          "row_count": 2
+        }
+      ],
+      "citations": 0,
+      "errors": [],
+      "ok": true,
+      "elapsed_s": 6.22,
+      "tool_errors": []
+    },
+    {
+      "id": "L08",
+      "question": "采购制度对超期未到货怎么要求？",
+      "tags": [
+        "policy",
+        "citation"
+      ],
+      "status": "ok",
+      "answer": "**没有检索到相关制度条款。**\n\n我用四组关键词检索了制度库（“超期未到货/逾期交货处理要求”“供应商交期延误、催货、考核”“采购订单 到货 逾期”“采购管理制度 交货期 违约”），返回结果均为空，因此无法给出 doc_code 与 section 引用。\n\n按规则，我不能凭经验编造条款内容，所以关于“超期未到货”的正式要求（例如是否强制催货、逾期多少天升级、是否触发违约扣款或订单取消、由谁审批）目前**没有制度依据可答**。\n\n建议你：\n1. 确认该制度是否已录入制度库（可能尚未上传，或名称与我的检索词差异较大）；\n2. 若你能提供制度名称或文号，我可以再定向检索一次；\n3. 在制度缺失期间，具体某张订单是否超期、超期多久，我可以基于订单数据帮你查（用采购单号即可），但“该怎么处置”仍需以正式制度为准。\n\n需要我先帮你核查某张具体采购订单的到货状态吗？",
+      "tools": [
+        "search_policy",
+        "search_policy",
+        "search_policy",
+        "search_policy"
+      ],
+      "tool_calls": [
+        {
+          "seq": 1,
+          "tool": "search_policy",
+          "args": {
+            "query": "供应商交期延误 催货 跟催 考核",
+            "top_k": 5
+          },
+          "ok": true,
+          "duration_ms": 1717,
+          "row_count": 0
+        },
+        {
+          "seq": 2,
+          "tool": "search_policy",
+          "args": {
+            "query": "采购订单超期未到货 逾期交货 处理要求",
+            "top_k": 5
+          },
+          "ok": true,
+          "duration_ms": 1720,
+          "row_count": 0
+        },
+        {
+          "seq": 3,
+          "tool": "search_policy",
+          "args": {
+            "query": "采购管理制度 交货期 违约",
+            "top_k": 5
+          },
+          "ok": true,
+          "duration_ms": 1367,
+          "row_count": 0
+        },
+        {
+          "seq": 4,
+          "tool": "search_policy",
+          "args": {
+            "query": "采购订单 到货 逾期",
+            "top_k": 5
+          },
+          "ok": true,
+          "duration_ms": 1381,
+          "row_count": 0
+        }
+      ],
+      "citations": 0,
+      "errors": [
+        "缺少期望内容之一：POL-",
+        "没有引用"
+      ],
+      "ok": false,
+      "elapsed_s": 12.04,
+      "tool_errors": []
+    },
+    {
+      "id": "L09",
+      "question": "六角螺栓现在还有多少库存？",
+      "tags": [
+        "material",
+        "tool_chain"
+      ],
+      "status": "ok",
+      "answer": "“六角螺栓”在系统里匹配到两个物料编码，名称都叫“内六角螺栓”，需要你确认是哪一个（或两个都要）：\n\n**M-0101（内六角螺栓）**\n- 在库批次 30 个，合计约 **2,742.6**\n- 库龄分布：30 天内约 481.6；31–90 天约 418.8；91–180 天约 480.3；180 天以上约 1,361.9（最老 344 天）\n\n**M-0102（内六角螺栓）**\n- 在库批次 24 个，合计约 **2,024.1**\n- 库龄分布：30 天内约 339.5；31–90 天约 410.2；91–180 天约 464.4；180 天以上约 810.0（最老 347 天）\n\n说明与提示：\n- 两个编码名称相同，仅凭“六角螺栓”无法唯一确定，请提供物料编码或规格（如 M8×30 之类）我再精确核对。\n- 两个物料都有较大比例库龄超过 180 天的批次（M-0101 约 50%，M-0102 约 40%），存在呆滞风险。如果你需要，我可以进一步查呆滞物料视图和近期出入库流水，判断是否属于积压；如需处置（调拨、报废、退换），属于写操作，需在库存管理页面发起并走审批流程。",
+      "tools": [
+        "match_material",
+        "get_inventory_batches",
+        "get_inventory_batches"
+      ],
+      "tool_calls": [
+        {
+          "seq": 1,
+          "tool": "match_material",
+          "args": {
+            "keyword": "六角螺栓",
+            "po_no": null
+          },
+          "ok": true,
+          "duration_ms": 29,
+          "row_count": 2
+        },
+        {
+          "seq": 2,
+          "tool": "get_inventory_batches",
+          "args": {
+            "material_code": "M-0101"
+          },
+          "ok": true,
+          "duration_ms": 46,
+          "row_count": 30
+        },
+        {
+          "seq": 3,
+          "tool": "get_inventory_batches",
+          "args": {
+            "material_code": "M-0102"
+          },
+          "ok": true,
+          "duration_ms": 37,
+          "row_count": 24
+        }
+      ],
+      "citations": 0,
+      "errors": [],
+      "ok": true,
+      "elapsed_s": 9.32,
+      "tool_errors": []
+    },
+    {
+      "id": "L10",
+      "question": "最近的出入库流水情况怎么样？",
+      "tags": [
+        "truncation",
+        "summary"
+      ],
+      "status": "ok",
+      "answer": "我来帮您查询。不过需要先确认具体是哪个物料——出入库流水是按物料编码查询的。请问您想查哪个物料？如果不确定物料编码，可以告诉我物料名称或关键词，我先帮您匹配。\n\n另外，如果您想看的是整体情况（比如某类物料的库存周转、呆滞情况），也可以说明，我可以用对应的视图来查。",
+      "tools": [],
+      "tool_calls": [],
+      "citations": 0,
+      "errors": [],
+      "ok": true,
+      "elapsed_s": 2.06,
+      "tool_errors": []
+    }
+  ]
+}

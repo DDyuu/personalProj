@@ -60,11 +60,13 @@ class TrackTools:
         为与 AttributionTools 兼容，也接收 where: str 作为 filters 的简写。
         """
         view = (view or "").strip()
-        if not view.startswith("sem.v_"):
+        if view.startswith("sem."):
+            view = view[4:]
+        if not view.startswith("v_"):
             return {"error": "only sem.v_* views allowed"}
         limit = min(max(int(limit), 1), MAX_QUERY_ROWS)
 
-        sql = self._build_sem_sql(view, filters, columns, limit)
+        sql = self._build_sem_sql(f"sem.{view}", filters, columns, limit)
         if sql is None:
             return {"error": "invalid filters"}
 

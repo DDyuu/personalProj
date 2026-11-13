@@ -18,17 +18,83 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 });
 
 const props = defineProps({
-  content: { type: String, default: '' }
+  content: { type: String, default: '' },
+  streaming: { type: Boolean, default: false }
 });
+
+// 模型输出常见的两类不规范写法会让页面直接显示 "##" 原文：
+// 1) 列表后直接跟标题、标题前缺空行，CommonMark 会当成列表项延续文本；
+// 2) 标题挤在句子中间，例如 "列。## 结论：有 18 张已审"，不是合法标题。
+// 这里只在代码块之外的正文里补空行 / 断行，不改写文字内容。
+const INLINE_HEADING = /([。！？；：，、.!?;:,]|\s)\s*(#{2,6})\s+/g;
+
+function splitInlineHeadings(line) {
+  // 行内代码（`...`）里的 ## 保持原样
+  return line
+    .split(/(`[^`]*`)/)
+    .map((part, index) => (index % 2 === 1
+      ? part
+      : part.replace(INLINE_HEADING, '$1\n\n$2 ')))
+    .join('');
+}
+
+function normalizeMarkdown(source) {
+  const lines = source.split('\n');
+  const out = [];
+  let fenced = false;
+
+  const pushLine = (line) => {
+    const prev = out.length ? out[out.length - 1] : '';
+    const heading = /^#{1,6}\s/.test(line);
+    const tableRow = /^\s*\|/.test(line);
+    const prevIsTable = /^\s*\|/.test(prev);
+    if (prev.trim() !== '' && (heading || (tableRow && !prevIsTable))) {
+      out.push('');
+    }
+    out.push(line);
+  };
+
+  for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fenced = !fenced;
+      out.push(line);
+      continue;
+    }
+    if (fenced) {
+      out.push(line);
+      continue;
+    }
+    for (const part of splitInlineHeadings(line).split('\n')) {
+      pushLine(part);
+    }
+  }
+  return out.join('\n');
+}
+
+// 流式光标必须落在最后一个块级元素内部，否则会跑到下一行开头。
+const CURSOR = '<span class="md-cursor"></span>';
+const BLOCK_END = /<\/(p|li|h[1-6]|td|th|blockquote|pre)>/g;
+
+function appendCursor(html) {
+  let lastIndex = -1;
+  let match;
+  BLOCK_END.lastIndex = 0;
+  while ((match = BLOCK_END.exec(html)) !== null) {
+    lastIndex = match.index;
+  }
+  if (lastIndex < 0) return html + CURSOR;
+  return html.slice(0, lastIndex) + CURSOR + html.slice(lastIndex);
+}
 
 const rendered = computed(() => {
   const source = props.content || '';
   if (!source.trim()) return '';
-  const html = String(marked.parse(source, { async: false }));
-  return DOMPurify.sanitize(html, {
+  const html = String(marked.parse(normalizeMarkdown(source), { async: false }));
+  const safe = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     ADD_ATTR: ['target', 'rel']
   });
+  return props.streaming ? appendCursor(safe) : safe;
 });
 </script>
 
@@ -185,5 +251,21 @@ const rendered = computed(() => {
 .markdown :deep(img) {
   max-width: 100%;
   border-radius: 8px;
+}
+
+.markdown :deep(.md-cursor) {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  border-radius: 1px;
+  background: var(--accent);
+  vertical-align: -0.15em;
+  animation: md-cursor-blink 0.9s steps(1) infinite;
+}
+
+@keyframes md-cursor-blink {
+  0%, 50% { opacity: 1; }
+  50.01%, 100% { opacity: 0; }
 }
 </style>

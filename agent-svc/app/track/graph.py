@@ -13,9 +13,27 @@ import time
 
 from langgraph.graph import StateGraph, END
 
+from app.llm.client import strip_fence
 from app.track.send_utils import parallel_call
 from app.track.state import TrackState
 from app.track.tools import TrackTools
+
+
+def parse_llm_json(raw: str) -> dict:
+    """容错解析模型 JSON：去代码围栏，必要时截取首尾大括号。"""
+    text = strip_fence(str(raw or "")).strip()
+    try:
+        value = json.loads(text)
+        return value if isinstance(value, dict) else {}
+    except Exception:
+        start, end = text.find("{"), text.rfind("}")
+        if 0 <= start < end:
+            try:
+                value = json.loads(text[start:end + 1])
+                return value if isinstance(value, dict) else {}
+            except Exception:
+                return {}
+        return {}
 
 TRACK_TOOL_WHITELIST = [
     "query_semantic", "get_purchase_order", "get_grn",
@@ -23,12 +41,22 @@ TRACK_TOOL_WHITELIST = [
 ]
 
 TOOLS_PROMPT = """可用工具（白名单）：
-- query_semantic(view, filters, columns, limit): 受限 sem.v_* 视图查询
+- query_semantic(view, filters, columns, limit): 受限 sem.v_* 视图查询；
+  view 必须取自下面的视图清单（不带 sem. 前缀），
+  filters 为 [{"column": 列, "op": "=", "value": 值}]
 - get_purchase_order(po_no): 查采购订单
 - get_grn(grn_no): 查收货单
 - get_inventory_batches(material_code): 查库存批次
 - get_stock_movement(material_code, days=30): 查最近 N 天出入库
-- match_material(keyword, po_no=None): 模糊匹配物料"""
+- match_material(keyword, po_no=None): 模糊匹配物料
+
+可用视图：
+- v_purchase_order：po_no、supplier_name、order_date、expected_date、status、total_amount
+- v_purchase_order_line：po_no、line_no、material_code、material_name、qty、received_qty、open_qty、unit_price、status
+- v_receipt：grn_no、po_no、supplier_name、receipt_date、warehouse_name、status、received_qty
+- v_inventory_batch：material_code、material_name、warehouse_name、qty_on_hand、age_days、amount
+- v_stock_movement：material_code、warehouse_code、move_type、qty、occurred_at
+- v_supplier_perf：supplier_name、on_time_rate、po_count、total_amount"""
 
 REPORT_SCHEMA_NOTE = """{
   "status": "traced|partial|unresolved",
@@ -83,9 +111,8 @@ def build_graph(llm, tools: TrackTools, max_steps: int = 10):
             f'"action": {{"type": "confirm"|"ambiguous"}}}}'
         )
         reply = llm.complete(prompt)
-        try:
-            parsed = json.loads(reply)
-        except Exception:
+        parsed = parse_llm_json(reply)
+        if not parsed:
             parsed = {"intent_understood": intent,
                       "target": target or {},
                       "action": {"type": "confirm"}}
@@ -125,9 +152,8 @@ def build_graph(llm, tools: TrackTools, max_steps: int = 10):
             f'"finish_reason": "done|partial|unresolved|..."}}'
         )
         reply = llm.complete(prompt)
-        try:
-            parsed = json.loads(reply)
-        except Exception:
+        parsed = parse_llm_json(reply)
+        if not parsed:
             parsed = {"tool_calls": [], "finish_reason": "parse_error"}
 
         tool_calls = parsed.get("tool_calls") or []
@@ -212,13 +238,13 @@ def build_graph(llm, tools: TrackTools, max_steps: int = 10):
         report = None
         for _ in range(MAX_SYNTH_RETRIES + 1):
             try:
-                report = json.loads(llm.complete(prompt))
-                if isinstance(report, dict) and "summary" in report:
+                report = parse_llm_json(llm.complete(prompt))
+                if report and "summary" in report:
                     break
             except Exception:
                 report = None
 
-        if report is None:
+        if not report:
             report = {
                 "status": "partial",
                 "timeline": [],

@@ -10,7 +10,7 @@ import re
 
 from app.config import settings
 from app.mcp.principal import Principal
-from app.mcp.query import build_semantic_query
+from app.mcp.query import build_count_query, build_semantic_query
 from app.semantic.catalog import cached_catalog
 from app.semantic.executor import execute
 from app.semantic.guard import validate_sql
@@ -46,6 +46,43 @@ def read_scoped(principal: Principal, view: str,
     result = execute_fn(settings.ro_dsn, scoped, settings.max_rows)
     return {"view": view, "sql": scoped, "columns": result.columns,
             "rows": result.rows, "truncated": result.truncated}
+
+
+def count_scoped(principal: Principal, view: str,
+                 filters: list[dict] | None,
+                 distinct_by: str | None = None, *,
+                 catalog_fn=cached_catalog,
+                 execute_fn=execute) -> dict:
+    """同条件精确计数：列校验、行级权限与只读守卫与普通查询一致。"""
+    tables, _ = catalog_fn(settings.meta_dsn)
+    sql = build_count_query(view, filters, tables, distinct_by)
+    guarded = validate_sql(sql)
+    scope = {f"sem.{table.table_name}": table.row_scope_column for table in tables}
+    scoped = apply_scope(guarded.sql, scope, _dept_ids(principal))
+    result = execute_fn(settings.ro_dsn, scoped, settings.max_rows)
+    total = result.rows[0].get("total") if result.rows else 0
+    return {"view": view, "total": int(total or 0)}
+
+
+def describe_view(view: str, *, catalog_fn=cached_catalog) -> dict:
+    """返回视图的非敏感列，模型在猜字段名之前应先看一眼。"""
+    view = (view or "").strip()
+    if view.startswith("sem."):
+        view = view[4:]
+    tables, _ = catalog_fn(settings.meta_dsn)
+    for table in tables:
+        if table.table_name == view:
+            return {
+                "view": view,
+                "name": table.name_cn,
+                "grain": table.grain,
+                "columns": [
+                    {"column": column.column_name, "name": column.name_cn,
+                     "type": column.data_type}
+                    for column in table.columns if not column.is_sensitive
+                ],
+            }
+    return {"error": f"未知视图：{view}"}
 
 
 def _literal(value: object) -> str:

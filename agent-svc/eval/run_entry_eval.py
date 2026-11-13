@@ -7,6 +7,7 @@ SQL 语义（pg_trgm 匹配、剩余量、权限）由 tests/test_entry_lookup.p
 
 from __future__ import annotations
 
+import argparse
 import base64
 import json
 from datetime import date
@@ -74,6 +75,9 @@ class _NullAudit:
     def tool_call(self, *args, **kwargs) -> None:
         pass
 
+    def finish_run(self, *args, **kwargs) -> None:
+        pass
+
 
 class _FakeErp:
     def __init__(self) -> None:
@@ -84,10 +88,10 @@ class _FakeErp:
         return 9000 + len(self.payloads)
 
 
-def run_case(case: dict) -> dict:
+def run_case(case: dict, live_model=None) -> dict:
     service = EntryService(
         lookup=FixtureLookup(case),
-        llm=FakeLLM([case["llm_reply"]]),
+        llm=live_model or FakeLLM([case["llm_reply"]]),
         audit=_NullAudit(),
         erp=_FakeErp(),
         today=date(2026, 11, 10),
@@ -107,7 +111,22 @@ def run_case(case: dict) -> dict:
         return {"ok": False, "error": f"extract_invalid: {exc}"}
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true",
+                        help="使用真实模型做抽取（需要配置 LLM）")
+    args = parser.parse_args(argv)
+
+    live_model = None
+    if args.live:
+        from app.config import settings
+        from app.llm.client import build_llm
+        live_model = build_llm(settings.llm_base_url, settings.llm_api_key,
+                               settings.llm_model, settings.llm_timeout_seconds)
+        if isinstance(live_model, FakeLLM):
+            print("未配置 LLM，无法运行 --live")
+            return 1
+
     cases = [json.loads(line) for line in
              CASES.read_text(encoding="utf-8").splitlines() if line.strip()]
     parsed = 0
@@ -119,7 +138,7 @@ def main() -> int:
     print(f"{'case':6} {'extract':8} {'po':8} {'material':10} {'level':8}")
     for case in cases:
         expect = case["expect"]
-        outcome = run_case(case)
+        outcome = run_case(case, live_model)
         if not outcome["ok"]:
             err = outcome["error"]
             ok = expect.get("error") == err

@@ -102,19 +102,28 @@ def load_cases() -> list[dict]:
             if line.strip() and not line.lstrip().startswith("#")]
 
 
-def run_case(case: dict) -> dict:
+def run_case(case: dict, live_model=None) -> dict:
     """执行单个评测场景，返回观测结果。"""
     from app.track.service import TrackService
 
     fixture = case.get("fixture_tools") or {}
-    fake_llm = FakeLLM(replies=case.get("fake_llm_replies") or [])
+    fake_llm = live_model or FakeLLM(replies=case.get("fake_llm_replies") or [])
+
+    if live_model:
+        from app.config import settings
+        from app.track.tools import TrackTools
+        tools = TrackTools(settings.ro_dsn, dept_ids=None)
+        timeout = 120.0
+    else:
+        tools = FixtureTrackTools(fixture)
+        timeout = 5.0  # 离线给短超时
 
     service = TrackService(
         llm=fake_llm,
-        tools=FixtureTrackTools(fixture),
+        tools=tools,
         audit=_NullAudit(),
         max_steps=case.get("max_steps", 10),
-        total_timeout=5.0,  # 离线给短超时
+        total_timeout=timeout,
     )
 
     report = service.run(
@@ -196,7 +205,19 @@ def check_case(result: dict, expected: dict) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--case", help="只跑指定 case id")
+    parser.add_argument("--live", action="store_true",
+                        help="使用真实模型做规划（需要配置 LLM）")
     args = parser.parse_args()
+
+    live_model = None
+    if args.live:
+        from app.config import settings
+        from app.llm.client import build_llm
+        live_model = build_llm(settings.llm_base_url, settings.llm_api_key,
+                               settings.llm_model, settings.llm_timeout_seconds)
+        if isinstance(live_model, FakeLLM):
+            print("未配置 LLM，无法运行 --live")
+            return 1
 
     cases = load_cases()
     if args.case:
@@ -207,7 +228,7 @@ def main() -> int:
 
     results = []
     for case in cases:
-        result = run_case(case)
+        result = run_case(case, live_model)
         errors = check_case(result, case.get("expected") or {})
         results.append({"case": case, "result": result, "errors": errors})
 
