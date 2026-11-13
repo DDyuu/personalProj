@@ -26,6 +26,9 @@
   "build": {
     "appId": "com.erp.desktop",
     "productName": "ERP Agent",
+    "directories": {
+      "output": "release"
+    },
     "files": [
       "electron/**",
       "dist/**"
