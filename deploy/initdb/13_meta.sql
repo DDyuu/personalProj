@@ -12,7 +12,7 @@ CREATE TABLE meta.table_catalog (
 );
 
 COMMENT ON COLUMN meta.table_catalog.row_scope_column IS
-  '行级权限注入所依据的列名；为 NULL 表示该视图为聚合口径，仅允许拥有全量数据权限的用户查询';
+  '行级权限注入所依据的列名；为 NULL 表示聚合视图，所有已认证用户可读，不注入行级谓词';
 
 CREATE TABLE meta.column_catalog (
   id           bigserial PRIMARY KEY,

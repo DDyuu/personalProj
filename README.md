@@ -11,7 +11,7 @@
 3. **列级敏感白名单**：`meta.column_catalog.is_sensitive` 标记敏感列（如金额类），语义目录与 MCP 资源在向模型暴露结构前就剔除敏感列，工具返回结果同样脱敏。
 4. **写操作不交给模型**：Agent 侧没有业务表写权限，写通道只有一条——调用 Java 工具 API 创建「草稿 / 待确认动作」，由人在桌面端确认后才进入真实业务事务；应付三单匹配的 5% / 10% 价差阈值写死在 Java 确定性代码里，不交给模型判断。
 5. **确定性流水线与 Agent 循环分界**：异常归因先用 SQL 规则引擎做确定性筛选，命中才进入 LangGraph 归因子图；单据抽取先走规则校验与主数据映射，LLM 只负责抽取本身。
-6. **可验证的评测证据**：Java 单测 147 个用例、Python 单测 319 个用例（1 个集成用例默认跳过），另有归因 10/10、抽取 8/8、追踪 6/6、供应商风险 5/5 四套离线评测脚本。
+6. **可验证的评测证据**：Java 单测 147 个用例、Python 单测 321 个用例（7 个集成用例默认跳过，连真实库时全部执行），另有助手 10/10、归因 10/10、抽取 8/8、追踪 6/6、供应商风险 5/5 五套离线评测脚本。
 
 ## 功能总览
 
@@ -145,18 +145,28 @@ cd erp
 mvn -q test
 cd ..
 
-# Python 单测（319 个用例，1 个集成用例默认跳过）
+# Python 单测（321 个用例；7 个集成用例在无库时自动跳过）
 cd agent-svc
 pip install ".[dev]"
 python -m pytest -q
 ```
 
-四套离线评测（在 `agent-svc` 目录下运行；追踪评测需要数据库已初始化）：
+连接容器内数据库后，7 个集成用例会实际执行（容器默认把 5432 映射到 15432）：
 
 ```powershell
-python -m eval.run_attribution_eval  # 归因命中 10/10
-python -m eval.run_entry_eval        # 抽取 8/8
-python -m eval.run_track_eval        # 追踪 6/6
+$env:AGENT_TEST_RO_DSN='postgresql://erp_agent_ro:change_me_ro@127.0.0.1:15432/erp'
+$env:KB_TEST_RO_DSN='postgresql://erp_agent_ro:change_me_ro@127.0.0.1:15432/erp'
+$env:KB_TEST_RW_DSN='postgresql://erp_kb_rw:change_me_kb@127.0.0.1:15432/erp'
+python -m pytest -q
+```
+
+五套离线评测（在 `agent-svc` 目录下运行；追踪评测需要数据库已初始化）：
+
+```powershell
+python -m eval.run_assistant_eval      # 助手 10/10
+python -m eval.run_attribution_eval    # 归因命中 10/10
+python -m eval.run_entry_eval          # 抽取 8/8
+python -m eval.run_track_eval          # 追踪 6/6
 python -m eval.run_supplier_risk_eval  # 供应商风险规则/兜底报告 5/5
 ```
 

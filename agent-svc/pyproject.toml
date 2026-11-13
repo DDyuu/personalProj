@@ -37,3 +37,6 @@ include = ["app*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+    "integration: 需要真实 PostgreSQL 的集成用例，本地无库时自动跳过",
+]

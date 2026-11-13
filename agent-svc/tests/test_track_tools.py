@@ -267,11 +267,12 @@ def test_empty_dept_scope_is_denied():
     assert "sql" not in captured  # 被拒绝，没有真正执行
 
 
-def test_view_requiring_full_scope_is_denied():
-    tools, _ = _capture_tools([3])
+def test_unscoped_view_is_readable_for_restricted_user():
+    """聚合视图没有部门列，受限用户可读，且不注入行级谓词。"""
+    tools, captured = _capture_tools([3])
     res = tools.query_semantic("r1", "sem.v_supplier_perf")
-    assert "data scope denied" in res["error"]
-    assert "全量数据权限" in res["error"]
+    assert "error" not in res
+    assert "dept_id IN" not in captured["sql"]
 
 
 def test_no_dept_scope_keeps_sql_unscoped():
