@@ -41,7 +41,7 @@
           <span class="msg-role">录入助手 · 待确认</span>
           <div class="bubble thinking">
             <span></span><span></span><span></span>
-            正在识别与校验
+            {{ streamStage || '正在识别与校验' }}
           </div>
         </div>
       </div>
@@ -55,38 +55,42 @@
           <span class="card-count">{{ questions.length }} 项</span>
         </div>
 
-        <div v-for="question in questions" :key="question.id" class="question">
-          <label>{{ question.prompt }}</label>
-          <el-input v-if="question.kind === 'text'"
-                    v-model="answers[question.id]" :placeholder="question.placeholder || ''" />
-          <el-input v-else-if="question.kind === 'textarea'"
-                    v-model="answers[question.id]" type="textarea" :rows="3"
-                    :placeholder="question.placeholder || ''" />
-          <el-input-number v-else-if="question.kind === 'number'"
-                           v-model="answers[question.id]" :min="0" :precision="3"
-                           :max="question.max === undefined ? undefined : Number(question.max)"
-                           controls-position="right" style="width: 220px" />
-          <div v-else-if="question.kind === 'date'" class="date-row">
-            <el-date-picker v-model="answers[question.id]" type="date"
-                            value-format="YYYY-MM-DD" placeholder="选择日期" />
-            <el-button link type="primary" @click="answers[question.id] = today">今天</el-button>
+        <div class="question-grid">
+          <div v-for="question in questions" :key="question.id"
+               class="question" :class="{ wide: question.kind === 'textarea' }">
+            <label>{{ question.prompt }}</label>
+            <el-input v-if="question.kind === 'text'"
+                      v-model="answers[question.id]" :placeholder="question.placeholder || ''" />
+            <el-input v-else-if="question.kind === 'textarea'"
+                      v-model="answers[question.id]" type="textarea" :rows="3"
+                      :placeholder="question.placeholder || ''" />
+            <el-input-number v-else-if="question.kind === 'number'"
+                             v-model="answers[question.id]" :min="0" :precision="3"
+                             :max="question.max === undefined ? undefined : Number(question.max)"
+                             controls-position="right" style="width: 160px" />
+            <div v-else-if="question.kind === 'date'" class="date-row">
+              <el-date-picker v-model="answers[question.id]" type="date"
+                              value-format="YYYY-MM-DD" placeholder="选择日期"
+                              style="width: 190px" />
+              <el-button link type="primary" @click="answers[question.id] = today">今天</el-button>
+            </div>
+            <el-select v-else-if="question.kind === 'select'"
+                       v-model="answers[question.id]" filterable
+                       placeholder="请选择" style="width: 100%; max-width: 280px">
+              <el-option v-for="option in question.options || []" :key="option.value"
+                         :label="option.label" :value="option.value" />
+            </el-select>
           </div>
-          <el-select v-else-if="question.kind === 'select'"
-                     v-model="answers[question.id]" filterable
-                     placeholder="请选择" style="width: min(360px, 100%)">
-            <el-option v-for="option in question.options || []" :key="option.value"
-                       :label="option.label" :value="option.value" />
-          </el-select>
         </div>
 
-        <div>
+        <div class="card-actions">
           <el-button type="primary" :loading="loading" @click="submitAnswers">
             提交信息
           </el-button>
         </div>
       </section>
 
-      <section v-if="draft" class="draft-card">
+      <section v-if="draft && !questions.length" class="draft-card">
         <div class="card-head">
           <div>
             <p class="kicker">Draft preview</p>
@@ -131,18 +135,20 @@
         </el-table>
 
         <div v-if="actionId && !grn" class="draft-actions">
+          <el-button :disabled="approving" @click="reject">驳回</el-button>
           <el-button type="primary" :loading="approving"
                      :disabled="draft.blockers > 0" @click="approve">
             确认生成入库单
           </el-button>
-          <el-button :disabled="approving" @click="reject">驳回</el-button>
         </div>
 
         <el-alert v-if="grn" type="success" :closable="false"
                   :title="`已生成 ${grn.grnNo}（草稿），过账后才会写入库存`" />
-        <el-button v-if="grn && !grn.posted" type="success" :loading="posting" @click="post">
-          过账入库
-        </el-button>
+        <div v-if="grn && !grn.posted" class="draft-actions">
+          <el-button type="success" :loading="posting" @click="post">
+            过账入库
+          </el-button>
+        </div>
       </section>
     </main>
 
@@ -168,7 +174,7 @@
 import { nextTick, onMounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
-  approveEntryAction, entryChat, postGrn, rejectEntryAction
+  approveEntryAction, entryChatStream, postGrn, rejectEntryAction
 } from '../api';
 import MarkdownView from '../components/MarkdownView.vue';
 
@@ -188,6 +194,7 @@ const draft = ref(null);
 const actionId = ref(null);
 const grn = ref(null);
 const loading = ref(false);
+const streamStage = ref('');
 const approving = ref(false);
 const posting = ref(false);
 const error = ref('');
@@ -306,7 +313,7 @@ async function startPasted() {
     fileName: 'pasted.txt',
     contentType: 'text/plain',
     contentBase64: toBase64Utf8(text)
-  }, '粘贴送货单文本');
+  }, '送货单文本');
 }
 
 async function start(payload, label) {
@@ -316,16 +323,21 @@ async function start(payload, label) {
   answers.value = {};
   messages.value.push({ role: 'user', text: label });
   try {
-    const data = await entryChat(props.session.token, {
+    const data = await entryChatStream(props.session.token, {
       action: 'start',
       fileName: payload.fileName,
       contentType: payload.contentType,
       contentBase64: payload.contentBase64
+    }, {
+      onStage: (event) => {
+        streamStage.value = event.message || '';
+      }
     });
     applyResponse(data);
   } catch (e) {
     error.value = e.message;
   } finally {
+    streamStage.value = '';
     loading.value = false;
     await scrollToBottom();
   }
@@ -363,15 +375,20 @@ async function submitAnswers() {
   const payload = { ...answers.value };
   questions.value = [];
   try {
-    const data = await entryChat(props.session.token, {
+    const data = await entryChatStream(props.session.token, {
       action: 'answer',
       session: session.value,
       answers: payload
+    }, {
+      onStage: (event) => {
+        streamStage.value = event.message || '';
+      }
     });
     applyResponse(data);
   } catch (e) {
     error.value = e.message;
   } finally {
+    streamStage.value = '';
     loading.value = false;
     await scrollToBottom();
   }
@@ -667,6 +684,10 @@ async function scrollToBottom() {
 
 .question-card,
 .draft-card {
+  width: 100%;
+  max-width: 940px;
+  margin-left: auto;
+  margin-right: auto;
   padding: 20px 22px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -700,11 +721,30 @@ async function scrollToBottom() {
   letter-spacing: 0.08em;
 }
 
+.question-card {
+  width: fit-content;
+  max-width: 940px;
+  /* 左边缘对齐消息列，不再居中漂浮 */
+  margin-left: max(0px, calc((100% - 940px) / 2));
+  margin-right: auto;
+}
+
+.question-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 260px);
+  gap: 16px 20px;
+}
+
 .question {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 560px;
+  min-width: 0;
+}
+
+.question.wide {
+  grid-column: span 2;
+  width: 100%;
 }
 
 .question label {
@@ -719,8 +759,16 @@ async function scrollToBottom() {
   gap: 10px;
 }
 
+.card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 .draft-actions {
   display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 10px;
 }
 

@@ -24,6 +24,10 @@
                   class="chip" @click="askSuggestion(item)">{{ item }}</button>
         </div>
 
+        <p v-if="loading" class="ask-progress">
+          <span class="ask-progress-dot"></span>{{ stageText }}
+        </p>
+
         <p class="ask-foot">
           查询不会直接访问业务表；语义层自动召回视图，并在执行前注入行级权限。
         </p>
@@ -85,7 +89,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { onUnmounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { ask } from '../api';
 
@@ -102,6 +106,35 @@ const loading = ref(false);
 const error = ref('');
 const result = ref(null);
 const copied = ref(false);
+const stageText = ref('');
+let stageTimer = null;
+
+const STAGE_TEXTS = [
+  '正在理解问题…',
+  '正在召回语义视图…',
+  '正在生成并校验查询…',
+  '正在执行查询…',
+  '正在整理结果…'
+];
+
+function startStages() {
+  let index = 0;
+  stageText.value = STAGE_TEXTS[0];
+  stageTimer = setInterval(() => {
+    index = Math.min(index + 1, STAGE_TEXTS.length - 1);
+    stageText.value = STAGE_TEXTS[index];
+  }, 1200);
+}
+
+function stopStages() {
+  if (stageTimer) {
+    clearInterval(stageTimer);
+    stageTimer = null;
+  }
+  stageText.value = '';
+}
+
+onUnmounted(stopStages);
 
 async function askSuggestion(text) {
   question.value = text;
@@ -114,11 +147,13 @@ async function submit() {
   error.value = '';
   result.value = null;
   copied.value = false;
+  startStages();
   try {
     result.value = await ask(props.session.token, question.value);
   } catch (e) {
     error.value = e.message;
   } finally {
+    stopStages();
     loading.value = false;
   }
 }
@@ -378,5 +413,21 @@ async function copySql() {
   .ask .el-button {
     width: 100%;
   }
+}
+.ask-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ask-progress-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: soft-pulse 1.2s ease-in-out infinite;
 }
 </style>

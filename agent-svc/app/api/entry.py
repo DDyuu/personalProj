@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import queue
+import threading
 from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.audit.client import AuditClient
@@ -97,15 +101,9 @@ def extract(request: ExtractRequest,
         raise HTTPException(status_code=502, detail=f"ERP 内部接口不可用: {exc}") from exc
 
 
-@router.post("/entry/chat")
-def entry_chat(request: ChatRequest,
-               x_erp_internal_token: str | None = Header(default=None,
-                                                        alias="X-ERP-Internal-Token")):
-    if x_erp_internal_token != settings.erp_internal_token:
-        raise HTTPException(status_code=403, detail="invalid internal token")
+def _validate_chat(request: ChatRequest) -> None:
     if request.user_id <= 0:
         raise HTTPException(status_code=400, detail="user_id 非法")
-
     if request.action == "start":
         if not request.file_name or not request.content_b64:
             raise HTTPException(status_code=400, detail="文件内容不能为空")
@@ -116,6 +114,15 @@ def entry_chat(request: ChatRequest,
             raise HTTPException(status_code=400, detail="缺少会话")
         if not isinstance(request.answers, dict):
             raise HTTPException(status_code=400, detail="缺少答案")
+
+
+@router.post("/entry/chat")
+def entry_chat(request: ChatRequest,
+               x_erp_internal_token: str | None = Header(default=None,
+                                                        alias="X-ERP-Internal-Token")):
+    if x_erp_internal_token != settings.erp_internal_token:
+        raise HTTPException(status_code=403, detail="invalid internal token")
+    _validate_chat(request)
 
     service = build_chat_service()
     command = _command(request)
@@ -129,3 +136,50 @@ def entry_chat(request: ChatRequest,
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"ERP 内部接口不可用: {exc}") from exc
+
+
+@router.post("/entry/chat/stream")
+def entry_chat_stream(request: ChatRequest,
+                      x_erp_internal_token: str | None = Header(
+                          default=None, alias="X-ERP-Internal-Token")):
+    """阶段事件 + 最终结果的 SSE。
+
+    抽取仍是同步结构化流程，不逐 token 输出；这里把“识别中/校验中”
+    实时推给前端，结束时一次性下发完整结果。
+    """
+    if x_erp_internal_token != settings.erp_internal_token:
+        raise HTTPException(status_code=403, detail="invalid internal token")
+    _validate_chat(request)
+
+    def generate():
+        events: queue.Queue = queue.Queue()
+
+        def on_stage(stage: str, message: str) -> None:
+            events.put(("stage", {"stage": stage, "message": message}))
+
+        def worker() -> None:
+            try:
+                service = build_chat_service()
+                command = _command(request)
+                if request.action == "start":
+                    result = service.start(command, on_stage=on_stage)
+                else:
+                    result = service.answer(request.session, request.answers,
+                                            command, on_stage=on_stage)
+                events.put(("result", result))
+            except Exception as exc:  # noqa: BLE001
+                events.put(("error", {"message": str(exc)}))
+            finally:
+                events.put(None)
+
+        threading.Thread(target=worker, daemon=True).start()
+        while True:
+            item = events.get()
+            if item is None:
+                break
+            event, data = item
+            yield f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(generate(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache",
+                                      "X-Accel-Buffering": "no"})

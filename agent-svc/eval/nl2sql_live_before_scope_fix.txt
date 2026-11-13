@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\sunji\Desktop\personalProj\agent-svc\eval\run_eval.py", line 109, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\sunji\Desktop\personalProj\agent-svc\eval\run_eval.py", line 54, in main
+    tables, metrics = load_catalog(settings.meta_dsn)
+                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\sunji\Desktop\personalProj\agent-svc\app\semantic\catalog.py", line 40, in load_catalog
+    with psycopg.connect(dsn) as conn:
+         ~~~~~~~~~~~~~~~^^^^^
+  File "C:\Users\sunji\AppData\Roaming\Python\Python314\site-packages\psycopg\connection.py", line 126, in connect
+    raise last_ex.with_traceback(None)
+psycopg.OperationalError: connection failed: connection to server at "127.0.0.1", port 5432 failed: ��������:  �û� "erp_meta_ro" Password ��֤ʧ��

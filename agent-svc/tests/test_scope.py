@@ -28,11 +28,14 @@ def test_injects_predicate_into_join() -> None:
     assert out.count("dept_id IN (7)") == 2
 
 
-def test_restricted_user_cannot_query_unscoped_view() -> None:
+def test_restricted_user_can_query_unscoped_view() -> None:
+    """全局视图没有部门列，受限用户也可以读取聚合指标。"""
     sql = "SELECT supplier_name FROM sem.v_supplier_perf"
 
-    with pytest.raises(ScopeError, match="需要全量数据权限"):
-        apply_scope(sql, {"sem.v_supplier_perf": None}, [1])
+    out = apply_scope(sql, {"sem.v_supplier_perf": None}, [1])
+
+    assert "sem.v_supplier_perf" in out
+    assert "dept_id" not in out
 
 
 def test_unrestricted_user_passes_unscoped_view() -> None:

@@ -30,8 +30,8 @@ def apply_scope(sql: str, scope_columns: dict[str, str | None], dept_ids: list[i
             raise ScopeError(f"视图 {key} 未在元数据目录中登记")
         column = scope_columns[key]
         if column is None:
-            if dept_ids is not None:
-                raise ScopeError(f"视图 {key} 需要全量数据权限")
+            # 全局视图（周转率、呆滞、供应商表现）没有部门列，
+            # 属于聚合指标而非部门明细，允许所有已认证用户读取。
             continue
         if dept_ids is None:
             continue

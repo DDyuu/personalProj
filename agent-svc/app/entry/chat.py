@@ -11,6 +11,7 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -167,10 +168,13 @@ class EntryChatService:
 
     # ---------- 入口 ----------
 
-    def start(self, command: ExtractCommand) -> dict:
+    def start(self, command: ExtractCommand,
+              on_stage: Callable[[str, str], None] | None = None) -> dict:
         run_id = str(uuid.uuid4())
         self._start_run(run_id, command)
         try:
+            if on_stage:
+                on_stage("extracting", "正在识别单据字段…")
             document = extract_text(command.file_name, command.content_type,
                                     command.content_b64)
             partial = extract_document_partial(document.text, self._llm)
@@ -195,6 +199,8 @@ class EntryChatService:
                 } for line in partial.lines],
                 extract_mode=document.mode,
             )
+            if on_stage:
+                on_stage("validating", "正在匹配物料并校验草稿…")
             result = self._advance(session, command, run_id, partial.errors)
         except Exception:
             self._finish_run(run_id, "failed", command)
@@ -203,12 +209,15 @@ class EntryChatService:
         return result
 
     def answer(self, session_data: dict | None, answers: dict | None,
-               command: ExtractCommand) -> dict:
+               command: ExtractCommand,
+               on_stage: Callable[[str, str], None] | None = None) -> dict:
         run_id = str(uuid.uuid4())
         self._start_run(run_id, command)
         try:
             session = ChatSession.from_dict(session_data)
             session = self._apply_answers(session, answers or {}, command)
+            if on_stage:
+                on_stage("validating", "正在应用补充信息并重新校验…")
             result = self._advance(session, command, run_id, [])
         except Exception:
             self._finish_run(run_id, "failed", command)

@@ -5,6 +5,7 @@ import com.erp.admin.security.LoginUser;
 import com.erp.admin.security.UserMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,7 +14,11 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -50,6 +55,46 @@ public class EntryChatController {
     @PostMapping(value = "/chat", produces = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, Object> chat(@RequestBody ChatRequest request,
                                     Authentication authentication) {
+        Map<String, Object> payload = buildPayload(request, authentication);
+        try {
+            return client.chat(payload);
+        } catch (ResourceAccessException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "agent-svc 连接失败：" + e.getMessage());
+        } catch (RestClientResponseException e) {
+            HttpStatus status = HttpStatus.resolve(e.getStatusCode().value());
+            throw new ResponseStatusException(
+                    status == null ? HttpStatus.UNPROCESSABLE_ENTITY : status,
+                    e.getResponseBodyAsString());
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "单据对话执行失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 阶段事件 + 最终结果的 SSE，BFF 只做转发。
+     */
+    @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<StreamingResponseBody> stream(
+            @RequestBody ChatRequest request, Authentication authentication) {
+        Map<String, Object> payload = buildPayload(request, authentication);
+        StreamingResponseBody body = outputStream -> {
+            try {
+                client.streamChat(payload, outputStream);
+            } catch (RuntimeException e) {
+                writeSseError(outputStream, "单据对话流式响应中断");
+            }
+        };
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_EVENT_STREAM)
+                .header("Cache-Control", "no-cache")
+                .header("X-Accel-Buffering", "no")
+                .body(body);
+    }
+
+    private Map<String, Object> buildPayload(ChatRequest request,
+                                             Authentication authentication) {
         String action = request.action();
         if (!"start".equals(action) && !"answer".equals(action)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action 必须是 start 或 answer");
@@ -88,20 +133,17 @@ public class EntryChatController {
             payload.put("answers", request.answers() == null
                     ? Map.of() : request.answers());
         }
+        return payload;
+    }
 
+    private void writeSseError(OutputStream output, String message) {
         try {
-            return client.chat(payload);
-        } catch (ResourceAccessException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "agent-svc 连接失败：" + e.getMessage());
-        } catch (RestClientResponseException e) {
-            HttpStatus status = HttpStatus.resolve(e.getStatusCode().value());
-            throw new ResponseStatusException(
-                    status == null ? HttpStatus.UNPROCESSABLE_ENTITY : status,
-                    e.getResponseBodyAsString());
-        } catch (RuntimeException e) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "单据对话执行失败：" + e.getMessage());
+            String data = "{\"message\":\"" + message + "\"}";
+            output.write(("event: error\ndata: " + data + "\n\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            output.flush();
+        } catch (IOException ignored) {
+            // 客户端已断开，无需处理
         }
     }
 }

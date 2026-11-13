@@ -129,6 +129,15 @@ a {
   outline-offset: 2px;
 }
 
+/* 输入类控件不显示 focus-visible 外框（打字时不要橙色选中态） */
+input:focus-visible,
+textarea:focus-visible,
+.el-input__inner:focus-visible,
+.el-textarea__inner:focus-visible,
+.el-select__input:focus-visible {
+  outline: none;
+}
+
 /* --------------------------------------------------------------------------
    Element Plus theme bridge
    -------------------------------------------------------------------------- */
@@ -224,8 +233,14 @@ a {
   box-shadow: 0 0 0 1px var(--line-strong) inset;
 }
 
+/* 文本框聚焦不显示选中态 */
 .el-input__wrapper.is-focus,
-.el-textarea__inner:focus,
+.el-textarea__inner:focus {
+  background: rgba(255, 253, 248, 0.86);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+/* 下拉框聚焦保留主题高亮 */
 .el-select__wrapper.is-focused {
   background: var(--surface-raised);
   box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 4px var(--focus);

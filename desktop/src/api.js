@@ -181,6 +181,101 @@ export async function entryChat(token, body) {
   return requestJson('/api/agent/entry/chat', { method: 'POST', token, body });
 }
 
+/**
+ * 单据录入 SSE：阶段事件 + 最终结果。
+ * handlers.onStage({stage, message}) 实时回调，返回值为完整业务结果。
+ */
+export async function entryChatStream(token, body, handlers = {}) {
+  const response = await fetch(`${backendUrl}/api/agent/entry/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) {
+    let message = `请求失败(${response.status})`;
+    try {
+      const data = await response.json();
+      message = data.message || data.detail || data.error || message;
+    } catch {
+      // 错误体不是 JSON 时保留状态码文案
+    }
+    throw new Error(message);
+  }
+  if (!response.body) {
+    throw new Error('当前环境不支持流式响应');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let eventType = 'message';
+  let dataLines = [];
+  let result = null;
+
+  function dispatch() {
+    if (!dataLines.length) {
+      eventType = 'message';
+      return;
+    }
+    const raw = dataLines.join('\n');
+    const currentType = eventType;
+    eventType = 'message';
+    dataLines = [];
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (currentType === 'stage') {
+      handlers.onStage?.(data);
+    } else if (currentType === 'result') {
+      result = data;
+    } else if (currentType === 'error') {
+      throw new Error(data.message || '单据对话失败');
+    }
+  }
+
+  function processLine(rawLine) {
+    const line = rawLine.replace(/\r$/, '');
+    if (line === '') {
+      dispatch();
+      return;
+    }
+    if (line.startsWith('event:')) {
+      eventType = line.slice(6).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trim());
+    }
+  }
+
+  try {
+    while (true) {
+      const { value, done: finished } = await reader.read();
+      if (finished) break;
+      buffer += decoder.decode(value, { stream: true });
+      let index;
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        processLine(buffer.slice(0, index));
+        buffer = buffer.slice(index + 1);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer) processLine(buffer);
+    dispatch();
+  } finally {
+    reader.releaseLock();
+  }
+  if (!result) {
+    throw new Error('流式响应缺少结果');
+  }
+  return result;
+}
+
 export async function listSupplierRisk(token, days = 180) {
   return requestJson(`/api/agent/supplier-risk/suppliers?days=${days}`, { token });
 }

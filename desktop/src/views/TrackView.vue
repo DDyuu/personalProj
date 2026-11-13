@@ -24,6 +24,7 @@
       <p class="form-note">
         追踪只读取语义视图；工具调用、耗时与结果都会记录到同一轮审计。
       </p>
+      <TaskStatus :active="loading" text="正在追踪单据链路，查询采购、收货与库存…" />
     </section>
 
     <section v-if="!result && !loading" class="idle-flow">
@@ -194,6 +195,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { trackIntent } from '../api';
+import TaskStatus from '../components/TaskStatus.vue';
 
 const props = defineProps({ session: { type: Object, required: true } });
 
