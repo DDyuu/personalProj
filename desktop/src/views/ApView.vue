@@ -5,7 +5,8 @@
         <div class="step-head">
           <span class="step-no">01</span>
           <div>
-            <h3 class="panel-title">发票三单匹配</h3>
+            <p class="kicker">AP reconciliation</p>
+            <h3 class="panel-title">应付发票 · 三单匹配</h3>
             <p class="panel-sub">采购行、收货记录与发票行逐行比对，阈值由确定性代码判定。</p>
           </div>
         </div>
@@ -214,7 +215,7 @@
       <div v-if="!loadingAccruals && !accruals.length" class="empty-state">没有暂估记录</div>
     </section>
 
-    <el-dialog v-model="registerVisible" title="登记应付发票" width="760px">
+    <el-dialog v-model="registerVisible" title="登记应付发票" width="760px" append-to-body>
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="110px" size="small">
         <el-form-item label="发票号" prop="invoiceNo">
           <el-input v-model="form.invoiceNo" placeholder="例如：INV-001" />

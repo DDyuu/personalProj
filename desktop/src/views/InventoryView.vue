@@ -38,7 +38,7 @@
     </section>
 
     <!-- 明细区：批次库存 / 库存流水 两种视图切换 -->
-    <section class="panel">
+    <section class="panel grow">
       <div class="panel-head">
         <div class="biz-toolbar">
           <el-radio-group v-model="mode" size="small" @change="load">
@@ -66,26 +66,53 @@
 
       <!-- 批次视图：展示库龄标签，超过 180 天标红 -->
       <!-- 流水视图：展示出入库类型与来源单据 -->
-      <InventoryTable :mode="mode" :rows="rows" :loading="loading" />
-
-      <div v-if="!loading && !rows.length" class="empty-state">没有数据</div>
+      <InventoryTable :mode="mode" :rows="rows" :loading="loading" fill
+                      @row-click="openDetail" />
     </section>
 
-    <!-- 全屏预览：占满整个窗口，主区窄时也能一次看全所有列 -->
+    <!-- 常规详情抽屉：点行在右侧看当前批次 / 流水的完整字段 -->
+    <el-drawer v-model="detailVisible" size="520px" :modal="false"
+               class="detail-drawer" :title="detailTitle">
+      <InventoryDetailInfo v-if="detailRow" :mode="detailMode" :row="detailRow">
+        <template #actions>
+          <div class="biz-toolbar">
+            <el-button size="small" @click="askAgentFromDetail">问 Agent</el-button>
+          </div>
+        </template>
+      </InventoryDetailInfo>
+    </el-drawer>
+
+    <!-- 全屏预览：占满整个窗口，主区窄时也能一次看全所有列；点行浮层看详情 -->
     <TablePreviewDialog v-model="previewVisible" :title="previewTitle"
                         :subtitle="previewSubtitle" :count="rows.length">
       <InventoryTable :mode="mode" :rows="rows" :loading="loading"
-                      max-height="calc(100vh - 230px)" />
+                      @row-click="openPreviewDetail"
+                      height="calc(100vh - 230px)" />
     </TablePreviewDialog>
+
+    <!-- 预览详情抽屉：浮在全屏预览之上，与常规详情保持一致 -->
+    <el-drawer v-model="previewDetailVisible" size="520px" :modal="false"
+               append-to-body :z-index="3000" class="detail-drawer"
+               :title="previewDetailTitle">
+      <InventoryDetailInfo v-if="previewRow" :mode="previewMode" :row="previewRow">
+        <template #actions>
+          <div class="biz-toolbar">
+            <el-button size="small" @click="askAgentFromPreview">问 Agent</el-button>
+          </div>
+        </template>
+      </InventoryDetailInfo>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import {
   getStockSummary, listMasterWarehouses, listStockBatches, listStockMovements
 } from '../api';
+import { askAgent } from '../workbenchState';
 import InventoryTable from '../components/InventoryTable.vue';
+import InventoryDetailInfo from '../components/InventoryDetailInfo.vue';
 import TablePreviewDialog from '../components/TablePreviewDialog.vue';
 
 const props = defineProps({ session: { type: Object, required: true } });
@@ -127,6 +154,59 @@ const previewSubtitle = computed(() => {
   }
   return filters.length ? filters.join(' · ') : '未设置筛选条件';
 });
+
+// 常规详情抽屉：记录点击行与当时的视图模式，避免切换视图后标题错乱
+const detailVisible = ref(false);
+const detailRow = ref(null);
+const detailMode = ref('batch');
+const detailTitle = computed(() => (detailMode.value === 'batch'
+  ? `批次 ${detailRow.value?.batchNo || ''}`
+  : `库存流水 #${detailRow.value?.id || ''}`));
+
+// 预览详情抽屉：浮在全屏预览之上
+const previewDetailVisible = ref(false);
+const previewRow = ref(null);
+const previewMode = ref('batch');
+const previewDetailTitle = computed(() => (previewMode.value === 'batch'
+  ? `批次 ${previewRow.value?.batchNo || ''}`
+  : `库存流水 #${previewRow.value?.id || ''}`));
+
+/** 主表格点行：打开常规详情抽屉 */
+function openDetail(row) {
+  detailMode.value = mode.value;
+  detailRow.value = row;
+  detailVisible.value = true;
+}
+
+/** 全屏预览内点行：打开预览详情抽屉，不关闭预览 */
+function openPreviewDetail(row) {
+  previewMode.value = mode.value;
+  previewRow.value = row;
+  previewDetailVisible.value = true;
+}
+
+// 关闭全屏预览时一并收起预览详情抽屉
+watch(previewVisible, (open) => {
+  if (!open) {
+    previewDetailVisible.value = false;
+    previewRow.value = null;
+  }
+});
+
+/** 先收起详情抽屉，否则模态遮罩会盖住右侧 Agent 停靠栏，用户看不到预填结果。 */
+function askAgentFromDetail() {
+  const materialCode = detailRow.value?.materialCode;
+  detailVisible.value = false;
+  if (materialCode) askAgent(materialCode);
+}
+
+/** 预览里问 Agent：先关详情抽屉和预览，再切到右栏追踪并预填物料编码 */
+function askAgentFromPreview() {
+  const materialCode = previewRow.value?.materialCode;
+  previewDetailVisible.value = false;
+  previewVisible.value = false;
+  if (materialCode) askAgent(materialCode);
+}
 
 // 金额格式化：保留两位小数
 function money(value) {

@@ -1,5 +1,5 @@
 <template>
-  <el-dialog :model-value="modelValue" title="新建采购单" width="880px"
+  <el-dialog :model-value="modelValue" title="新建采购单" width="880px" append-to-body
              @update:model-value="emit('update:modelValue', $event)">
     <div class="form-grid">
       <el-select v-model="form.supplierId" filterable placeholder="供应商" style="width: 100%">

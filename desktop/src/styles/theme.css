@@ -680,13 +680,18 @@ textarea:focus-visible,
    -------------------------------------------------------------------------- */
 
 .biz-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   height: 100%;
   overflow: auto;
-  padding: 22px 26px 40px;
+  padding: 22px 26px 24px;
 }
 
-.biz-page > * + * {
-  margin-top: 14px;
+/* 单表页：让表格所在的 panel 撑满剩余高度，避免底部留白 */
+.biz-page > .panel.grow {
+  flex: 1;
+  min-height: 0;
 }
 
 .biz-toolbar {
@@ -868,4 +873,91 @@ textarea:focus-visible,
   font-family: var(--font-mono);
   font-size: 11.5px;
   letter-spacing: 0.04em;
+}
+
+/* 面板头部右侧的操作按钮组：不参与标题块的挤压 */
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 详情抽屉取消全屏遮罩后，用左侧投影把抽屉与页面分层 */
+.detail-drawer {
+  box-shadow: -18px 0 48px -18px rgba(23, 27, 21, 0.45);
+}
+
+/* 非模态抽屉：定位外层只负责摆放，不能拦截页面点击；只有面板本身可交互 */
+.is-drawer.el-modal-drawer {
+  pointer-events: none;
+}
+
+.is-drawer.el-modal-drawer .el-drawer {
+  pointer-events: auto;
+}
+
+/* 抽屉定位层是 .biz-page 的直接子节点，去掉页面通用间距，紧贴顶栏下沿 */
+.biz-page > .is-drawer.el-modal-drawer {
+  margin-top: 0;
+}
+
+/* 全屏预览主体 */
+.preview-body {
+  min-height: 0;
+}
+
+/* 虚拟滚动表格：保持与 el-table 一致的纸面风格 */
+.virtual-table {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* 由父级 flex 决定高度时，表格铺满剩余空间 */
+.virtual-table.is-fill {
+  flex: 1;
+  min-height: 0;
+}
+
+.virtual-table .el-table-v2 {
+  font-family: var(--font-body);
+}
+
+.virtual-table .el-table-v2__header-row {
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.virtual-table .el-table-v2__header-cell {
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.virtual-table .el-table-v2__row {
+  border-bottom: 1px solid rgba(29, 34, 26, 0.07);
+  cursor: pointer;
+}
+
+.virtual-table .el-table-v2__row-cell {
+  color: var(--text-soft);
+  font-size: 13px;
+  padding: 0 8px;
+}
+
+.virtual-table .el-table-v2__row:hover .el-table-v2__row-cell {
+  background: rgba(177, 90, 42, 0.055);
+}
+
+.virtual-empty {
+  padding: 28px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
 }

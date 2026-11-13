@@ -42,12 +42,6 @@
 
     <div class="workspace">
       <header class="topbar">
-        <div class="page-heading">
-          <p class="kicker">{{ current.kicker }}</p>
-          <h1>{{ current.label }}</h1>
-          <p class="page-desc">{{ current.desc }}</p>
-        </div>
-
         <div class="top-meta">
           <span class="meta-date">{{ today }}</span>
           <span class="meta-pill">{{ scopeLabel }}</span>
@@ -78,7 +72,7 @@
 
     <!-- 重交互场景用全屏弹层承载，避免挤占中间业务区 -->
     <el-dialog v-model="overlayVisible" :title="overlayTitle" width="92%" top="4vh"
-               destroy-on-close class="workspace-dialog">
+               append-to-body destroy-on-close class="workspace-dialog">
       <EntryView v-if="overlayKey === 'entry'" :session="session" />
       <EntryChatView v-else-if="overlayKey === 'entry-chat'" :session="session" />
       <SupplierRiskView v-else-if="overlayKey === 'supplier-risk'" :session="session" />
@@ -104,28 +98,23 @@ import { initBackend } from './api';
 // 左栏只保留五个业务入口
 const tabs = [
   {
-    key: 'workbench', index: '01', label: '工作台', kicker: 'Overview',
-    desc: '采购、收货、库存与应付的当期状态，以及需要今天处理的待办。',
+    key: 'workbench', index: '01', label: '工作台',
     paths: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z']
   },
   {
-    key: 'purchase', index: '02', label: '采购订单', kicker: 'Purchase order',
-    desc: '新建、审批采购单，并从这里生成收货单草稿。',
+    key: 'purchase', index: '02', label: '采购订单',
     paths: ['M5 4h14v16H5z', 'M9 8h6', 'M9 12h6', 'M9 16h4']
   },
   {
-    key: 'receipt', index: '03', label: '收货管理', kicker: 'Goods receipt',
-    desc: '草稿收货单过账后才会计入库存与采购已收数量。',
+    key: 'receipt', index: '03', label: '收货管理',
     paths: ['M12 3v11', 'M8 10l4 4 4-4', 'M4 17v3h16v-3']
   },
   {
-    key: 'inventory', index: '04', label: '库存查询', kicker: 'Inventory',
-    desc: '批次库龄与金额，以及每一次出入库的来源单据。',
+    key: 'inventory', index: '04', label: '库存查询',
     paths: ['M4 7l8-4 8 4-8 4-8-4z', 'M4 12l8 4 8-4', 'M4 17l8 4 8-4']
   },
   {
-    key: 'ap', index: '05', label: '应付发票', kicker: 'AP reconciliation',
-    desc: '发票三单匹配、差异放行与暂估计提，阈值由确定性代码判定。',
+    key: 'ap', index: '05', label: '应付发票',
     paths: ['M6 3h9l3 3v15H6z', 'M9 9h6', 'M9 13h6', 'M9 17h4']
   }
 ];
@@ -141,7 +130,6 @@ const session = ref(null);
 const overlayVisible = ref(false);
 const overlayKey = ref('');
 
-const current = computed(() => tabs.find((item) => item.key === bizNav.tab) || tabs[0]);
 const overlayTitle = computed(() => OVERLAY_TITLES[overlayKey.value] || '');
 
 const scopeLabel = computed(() => {
@@ -425,33 +413,15 @@ function openOverlay(key) {
 
 .topbar {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 26px 34px 18px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 12px 34px;
   border-bottom: 1px solid var(--line);
   background: rgba(241, 237, 228, 0.62);
   backdrop-filter: blur(10px);
   position: relative;
   z-index: 2;
-}
-
-.page-heading {
-  min-width: 0;
-}
-
-.page-heading h1 {
-  margin: 5px 0 0;
-  font-size: 32px;
-  line-height: 1.04;
-}
-
-.page-desc {
-  max-width: 680px;
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.6;
 }
 
 .top-meta {
@@ -544,11 +514,7 @@ function openOverlay(key) {
   }
 
   .topbar {
-    padding: 22px 24px 16px;
-  }
-
-  .page-heading h1 {
-    font-size: 28px;
+    padding: 12px 24px;
   }
 }
 
@@ -559,12 +525,8 @@ function openOverlay(key) {
 
   .topbar {
     flex-wrap: wrap;
-    align-items: flex-start;
-    padding: 20px 20px 12px;
-  }
-
-  .page-desc {
-    display: none;
+    align-items: center;
+    padding: 12px 20px;
   }
 
   .top-meta {
@@ -600,10 +562,6 @@ function openOverlay(key) {
 }
 
 @media (max-width: 560px) {
-  .page-heading h1 {
-    font-size: 24px;
-  }
-
   .meta-date,
   .meta-pill {
     display: none;

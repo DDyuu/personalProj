@@ -3,7 +3,7 @@
     <section class="panel">
       <div class="panel-head">
         <div>
-          <p class="kicker">Today</p>
+          <p class="kicker">Workbench</p>
           <h3 class="panel-title">业务概览</h3>
           <p class="panel-sub">采购、收货、库存与应付的当期状态；数据范围随登录权限收窄。</p>
         </div>

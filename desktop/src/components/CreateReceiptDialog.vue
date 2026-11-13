@@ -1,5 +1,5 @@
 <template>
-  <el-dialog :model-value="modelValue" title="生成收货单草稿" width="760px"
+  <el-dialog :model-value="modelValue" title="生成收货单草稿" width="760px" append-to-body
              @update:model-value="emit('update:modelValue', $event)">
     <div class="form-grid">
       <el-date-picker v-model="form.receiptDate" type="date" value-format="YYYY-MM-DD"
