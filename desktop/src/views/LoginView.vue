@@ -8,7 +8,10 @@
 
       <div class="brand-main">
         <p class="kicker light">Procurement intelligence</p>
-        <h1>把采购流程，<br /><em>变成可对话的秩序。</em></h1>
+        <h1>
+          <span class="brand-line">把采购流程，</span>
+          <span class="brand-line"><em>变成可对话的秩序。</em></span>
+        </h1>
         <p class="lead">
           语义取数、单据抽取、业务追踪与供应商风险复核，
           统一在一个只读智能层里。
@@ -228,6 +231,104 @@ async function submit() {
 .brand-main h1 em {
   color: #fbbf24;
   font-style: normal;
+}
+
+.brand-main h1 .brand-line {
+  display: block;
+}
+
+/* 启动动效：标题两行从右滑入，其余元素依次淡入，整段不超过 1s */
+@keyframes brand-line-in {
+  from {
+    opacity: 0;
+    transform: translateX(92px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes brand-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.brand-main h1 .brand-line {
+  animation: brand-line-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.brand-main h1 .brand-line:nth-child(1) {
+  animation-delay: 60ms;
+}
+
+.brand-main h1 .brand-line:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.brand-top,
+.brand-main .kicker,
+.brand-main .lead,
+.capabilities li,
+.brand-foot,
+.form-card,
+.form-foot {
+  animation: brand-fade-in 360ms ease-out both;
+}
+
+.brand-top {
+  animation-delay: 0ms;
+}
+
+.brand-main .kicker {
+  animation-delay: 180ms;
+}
+
+.brand-main .lead {
+  animation-delay: 300ms;
+}
+
+.capabilities li:nth-child(1) {
+  animation-delay: 360ms;
+}
+
+.capabilities li:nth-child(2) {
+  animation-delay: 410ms;
+}
+
+.capabilities li:nth-child(3) {
+  animation-delay: 460ms;
+}
+
+.brand-foot {
+  animation-delay: 480ms;
+}
+
+.form-card {
+  animation-delay: 220ms;
+}
+
+.form-foot {
+  animation-delay: 400ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-main h1 .brand-line,
+  .brand-top,
+  .brand-main .kicker,
+  .brand-main .lead,
+  .capabilities li,
+  .brand-foot,
+  .form-card,
+  .form-foot {
+    animation: none;
+  }
 }
 
 .lead {
