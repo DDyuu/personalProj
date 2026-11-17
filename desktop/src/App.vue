@@ -13,6 +13,17 @@
                 @click="windowAction('minimize')">
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6" /></svg>
         </button>
+        <button type="button" :aria-label="maximized ? '还原' : '最大化'"
+                :title="maximized ? '还原' : '最大化'"
+                @click="windowAction('toggle')">
+          <svg v-if="!maximized" viewBox="0 0 12 12" aria-hidden="true">
+            <rect x="3.2" y="3.2" width="5.6" height="5.6" />
+          </svg>
+          <svg v-else viewBox="0 0 12 12" aria-hidden="true">
+            <rect x="2.6" y="4.4" width="5" height="5" />
+            <path d="M4.6 4.4V2.6h4.8v4.8H7.6" />
+          </svg>
+        </button>
         <button type="button" class="window-close" aria-label="关闭" title="关闭"
                 @click="windowAction('close')">
           <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -111,7 +122,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import LoginView from './views/LoginView.vue';
 import WorkbenchView from './views/WorkbenchView.vue';
 import PurchaseOrderView from './views/PurchaseOrderView.vue';
@@ -159,6 +170,7 @@ const OVERLAY_TITLES = {
 const session = ref(null);
 const overlayVisible = ref(false);
 const overlayKey = ref('');
+const maximized = ref(false);
 const isElectron = Boolean(window.erpBridge?.isElectron);
 
 const overlayTitle = computed(() => OVERLAY_TITLES[overlayKey.value] || '');
@@ -186,8 +198,19 @@ const today = computed(() => {
   return value.replace(/\//g, '.');
 });
 
+let stopMaximizeListener = null;
+
 onMounted(() => {
   initBackend();
+  if (window.erpWindow?.onMaximizeChange) {
+    stopMaximizeListener = window.erpWindow.onMaximizeChange((value) => {
+      maximized.value = Boolean(value);
+    });
+  }
+});
+
+onUnmounted(() => {
+  if (stopMaximizeListener) stopMaximizeListener();
 });
 
 function onLoggedIn(value) {
@@ -209,6 +232,7 @@ function windowAction(action) {
   const api = window.erpWindow;
   if (!api) return;
   if (action === 'minimize') api.minimize();
+  else if (action === 'toggle') api.toggleMaximize();
   else if (action === 'close') api.close();
 }
 </script>
