@@ -55,23 +55,21 @@
                            class="trace">
                 <el-collapse-item :title="`工具调用 ${message.toolCalls.length} 次`"
                                   :name="'trace-' + index">
-                  <el-table :data="message.toolCalls" size="small" border>
-                    <el-table-column prop="seq" label="#" width="52" />
-                    <el-table-column prop="tool" label="工具" width="170" />
-                    <el-table-column label="参数" min-width="220">
-                      <template #default="{ row }">
-                        <pre class="args">{{ formatArgs(row.args) }}</pre>
-                      </template>
-                    </el-table-column>
-                    <el-table-column label="结果" width="76">
-                      <template #default="{ row }">
-                        <el-tag :type="row.ok ? 'success' : 'danger'" size="small">
-                          {{ row.ok ? 'ok' : 'fail' }}
+                  <div class="trace-list">
+                    <div v-for="call in message.toolCalls" :key="call.seq"
+                         class="trace-item">
+                      <div class="trace-head">
+                        <span class="trace-seq">{{ call.seq }}</span>
+                        <span class="trace-tool">{{ call.tool }}</span>
+                        <el-tag :type="call.ok ? 'success' : 'danger'"
+                                size="small" effect="plain">
+                          {{ call.ok ? 'ok' : 'fail' }}
                         </el-tag>
-                      </template>
-                    </el-table-column>
-                    <el-table-column prop="duration_ms" label="耗时(ms)" width="96" />
-                  </el-table>
+                        <span class="trace-time">{{ call.duration_ms }} ms</span>
+                      </div>
+                      <pre class="args">{{ formatArgs(call.args) }}</pre>
+                    </div>
+                  </div>
                 </el-collapse-item>
               </el-collapse>
             </div>
@@ -297,7 +295,9 @@ onUnmounted(() => {
   max-width: 1180px;
   margin: 0 auto;
   padding: 28px 30px 20px;
-  overflow: auto;
+  /* 对话内容一律换行，聊天区不允许出现横向滚动 */
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
 }
@@ -545,13 +545,62 @@ onUnmounted(() => {
   margin-top: 10px;
 }
 
+.trace :deep(.el-collapse-item__content) {
+  min-width: 0;
+}
+
+/* 工具调用改用纵向列表：聊天栏可能只有 400px，表格的固定列宽会撑出横向滚动 */
+.trace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.trace-item {
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.trace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.trace-seq {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.trace-tool {
+  flex: 1 1 120px;
+  min-width: 0;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.trace-time {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
 .args {
-  margin: 0;
+  margin: 8px 0 0;
   color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: 11px;
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .composer {
