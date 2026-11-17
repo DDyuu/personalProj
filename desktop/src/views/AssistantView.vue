@@ -1,6 +1,6 @@
 <template>
   <div class="assistant" :class="{ compact }">
-    <main ref="scrollBox" class="assistant-body">
+    <main ref="scrollBox" class="assistant-body" @scroll="onBodyScroll">
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
 
       <section v-if="!messages.length" class="intro">
@@ -24,7 +24,7 @@
         </div>
       </section>
 
-      <div class="thread">
+      <div class="thread" ref="threadBox">
         <div v-for="(message, index) in messages" :key="index"
              class="msg" :class="message.role">
           <span class="msg-avatar">{{ message.role === 'user' ? '你' : 'AI' }}</span>
@@ -106,7 +106,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { assistantChat, assistantChatStream } from '../api';
 import MarkdownView from '../components/MarkdownView.vue';
 
@@ -126,6 +126,10 @@ const question = ref('');
 const loading = ref(false);
 const error = ref('');
 const scrollBox = ref(null);
+const threadBox = ref(null);
+// 是否贴在底部：用户往上翻时停止自动跟随，回到接近底部后恢复
+const stickToBottom = ref(true);
+let resizeObserver = null;
 
 const hasStreamingMessage = computed(() =>
   messages.value.some((message) => message.streaming));
@@ -151,7 +155,7 @@ async function submit() {
   messages.value.push({ role: 'user', content: text });
   question.value = '';
   loading.value = true;
-  await scrollToBottom();
+  await scrollToBottom(true);
 
   const reply = reactive({
     role: 'assistant',
@@ -242,16 +246,40 @@ function formatArgs(args) {
   return JSON.stringify(args || {}, null, 2);
 }
 
-async function scrollToBottom() {
-  await nextTick();
+// 视口底部留一点余量，避免像素舍入导致无法判定「已在底部」
+function onBodyScroll() {
   const box = scrollBox.value;
   if (!box) return;
-  box.scrollTop = box.scrollHeight;
-  // 气泡内 Markdown 渲染完成后高度可能再变一次，下一帧补一次滚动
-  requestAnimationFrame(() => {
-    box.scrollTop = box.scrollHeight;
-  });
+  stickToBottom.value =
+    box.scrollHeight - box.scrollTop - box.clientHeight < 48;
 }
+
+function pinToBottom() {
+  const box = scrollBox.value;
+  if (!box || !stickToBottom.value) return;
+  box.scrollTop = box.scrollHeight;
+}
+
+// force=true 用于用户主动发送消息；流式过程中只在用户停在底部时跟随
+async function scrollToBottom(force = false) {
+  await nextTick();
+  if (force) stickToBottom.value = true;
+  pinToBottom();
+  // Markdown 渲染后高度可能再变一次，下一帧补一次
+  requestAnimationFrame(pinToBottom);
+}
+
+onMounted(() => {
+  if (threadBox.value && typeof ResizeObserver !== 'undefined') {
+    // 流式内容持续增长时，Height 变化也要保持在底部
+    resizeObserver = new ResizeObserver(() => pinToBottom());
+    resizeObserver.observe(threadBox.value);
+  }
+});
+
+onUnmounted(() => {
+  if (resizeObserver) resizeObserver.disconnect();
+});
 </script>
 
 <style scoped>
@@ -282,12 +310,16 @@ async function scrollToBottom() {
   margin-top: 18px;
 }
 
-/* 对话内容始终贴在底部，内容不足一屏时下方不留大片空白 */
+/* 对话内容始终贴在底部，内容不足一屏时下方不留大片空白。
+   用块级布局而不是 flex：flex 列布局会把消息压缩成等高，
+   内容超出盒子后会溢出、盖住下一条消息。 */
 .assistant-body > .thread {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  display: block;
   margin-top: auto;
+}
+
+.assistant-body > .thread > .msg + .msg {
+  margin-top: 18px;
 }
 
 .intro {
@@ -376,6 +408,8 @@ async function scrollToBottom() {
   max-width: 940px;
   margin-left: auto;
   margin-right: auto;
+  /* 高度由内容决定，避免被外层拉伸后内容溢出 */
+  height: auto;
 }
 
 .msg.user {
