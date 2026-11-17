@@ -255,6 +255,13 @@ textarea:focus-visible,
   color: var(--text-soft);
 }
 
+/* 表格内不显示滚动条：滚轮与触控板照常滚动，避免最大化/还原时滚动条闪现 */
+.el-table .el-scrollbar__bar,
+.virtual-table .el-vl__horizontal,
+.virtual-table .el-vl__vertical {
+  display: none;
+}
+
 .el-table th.el-table__cell {
   background: transparent;
   color: var(--muted);
