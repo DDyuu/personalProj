@@ -211,12 +211,11 @@ const rendered = computed(() => {
 }
 
 .markdown :deep(table) {
-  display: block;
   width: 100%;
   max-width: 100%;
   margin: 10px 0;
   border-collapse: collapse;
-  overflow-x: auto;
+  table-layout: fixed;
   font-size: 12px;
 }
 
@@ -226,7 +225,8 @@ const rendered = computed(() => {
   border: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .markdown :deep(th) {

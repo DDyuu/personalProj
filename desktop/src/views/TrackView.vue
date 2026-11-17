@@ -392,6 +392,20 @@ function retryWithCandidate() {
   border-top: 1px dashed var(--line);
 }
 
+/* 建议动作可能很长：允许换行，避免 el-tag 不换行把面板撑出横向滚动 */
+.next .chip-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.next .chip-row :deep(.el-tag) {
+  max-width: 100%;
+  height: auto;
+  padding: 5px 10px;
+  white-space: normal;
+  line-height: 1.5;
+}
+
 .next-label {
   flex: 0 0 auto;
   padding-top: 4px;
