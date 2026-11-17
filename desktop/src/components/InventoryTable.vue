@@ -133,7 +133,17 @@ const columns = computed(() => (props.mode === 'batch' ? batchColumns : movement
 /** 先满足最小列宽，再把剩余宽度按比例分配，保证表格铺满主区且关键列不被压坏 */
 function fitColumns(width, list) {
   const total = list.reduce((sum, col) => sum + col.width, 0);
-  if (!width || width >= total) return list;
+  if (!width) return list;
+  if (width >= total) {
+    // 容器比基准总宽更宽：按比例放大，余数补给末列，全屏预览时右侧不留空白列
+    let used = 0;
+    return list.map((col, index) => {
+      if (index === list.length - 1) return { ...col, width: width - used };
+      const scaled = Math.floor(col.width * width / total);
+      used += scaled;
+      return { ...col, width: scaled };
+    });
+  }
   const minTotal = list.reduce((sum, col) => sum + (col.minWidth || 64), 0);
   if (width <= minTotal) {
     // 容器比最小总宽还窄时，按比例压缩最小宽度，保证不出现横向滚动
