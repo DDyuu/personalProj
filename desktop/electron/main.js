@@ -2,6 +2,8 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
 
 const BACKEND_URL = process.env.ERP_BACKEND_URL || 'http://127.0.0.1:8080';
+// 窗口只允许等比缩放：拖动任意边/角都按初始窗口比例同步改变宽高
+const ASPECT_RATIO = 1360 / 860;
 
 function windowFromEvent(event) {
   return BrowserWindow.fromWebContents(event.sender);
@@ -12,9 +14,10 @@ function createWindow() {
     width: 1360,
     height: 860,
     minWidth: 1080,
-    minHeight: 680,
+    minHeight: 683,
     title: 'ERP Agent',
     frame: false,
+    maximizable: false,
     backgroundColor: '#f5f7fb',
     show: false,
     webPreferences: {
@@ -25,14 +28,11 @@ function createWindow() {
     }
   });
 
+  // 锁定宽高比例：全屏最大化会破坏比例，因此同时禁用最大化
+  win.setAspectRatio(ASPECT_RATIO);
+
   // 等首屏渲染完成再显示，避免无边框窗口先闪一块白底
   win.once('ready-to-show', () => win.show());
-  win.on('maximize', () => {
-    win.webContents.send('erp:maximize-changed', true);
-  });
-  win.on('unmaximize', () => {
-    win.webContents.send('erp:maximize-changed', false);
-  });
 
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) {
@@ -44,20 +44,9 @@ function createWindow() {
 
 app.whenReady().then(() => {
   ipcMain.handle('erp:backend-url', () => BACKEND_URL);
-  ipcMain.handle('erp:window-is-maximized', (event) => {
-    const win = windowFromEvent(event);
-    return Boolean(win && win.isMaximized());
-  });
 
   ipcMain.on('erp:window-minimize', (event) => {
     windowFromEvent(event)?.minimize();
-  });
-
-  ipcMain.on('erp:window-toggle-maximize', (event) => {
-    const win = windowFromEvent(event);
-    if (!win) return;
-    if (win.isMaximized()) win.unmaximize();
-    else win.maximize();
   });
 
   ipcMain.on('erp:window-close', (event) => {
