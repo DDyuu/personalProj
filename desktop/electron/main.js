@@ -33,11 +33,11 @@ function createWindow() {
     win.webContents.send('erp:maximize-changed', false);
   });
 
+  // 创建时就最大化（此时窗口还没显示），避免出现先小窗再放大的白屏过渡
+  win.maximize();
+
   // 等首屏渲染完成再显示，避免无边框窗口先闪一块白底
-  win.once('ready-to-show', () => {
-    win.maximize();
-    win.show();
-  });
+  win.once('ready-to-show', () => win.show());
 
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) {
