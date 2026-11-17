@@ -7,6 +7,16 @@ function windowFromEvent(event) {
   return BrowserWindow.fromWebContents(event.sender);
 }
 
+// 显示窗口并回执渲染层；重复调用只补发回执，不会重复 show
+function revealWindow(win) {
+  if (!win || win.isDestroyed()) return;
+  if (!win.rendererShown) {
+    win.rendererShown = true;
+    win.show();
+  }
+  win.webContents.send('erp:window-shown');
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1360,
@@ -36,8 +46,10 @@ function createWindow() {
   // 创建时就最大化（此时窗口还没显示），避免出现先小窗再放大的白屏过渡
   win.maximize();
 
-  // 等首屏渲染完成再显示，避免无边框窗口先闪一块白底
-  win.once('ready-to-show', () => win.show());
+  // 渲染层挂载后会上报 renderer-ready，届时再显示窗口并回执，保证启动动效从可见的第一帧开始；
+  // ready-to-show 与超时作为兜底，避免渲染异常时窗口一直不显示
+  win.once('ready-to-show', () => revealWindow(win));
+  setTimeout(() => revealWindow(win), 3000);
 
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) {
@@ -56,6 +68,11 @@ app.whenReady().then(() => {
 
   ipcMain.on('erp:window-minimize', (event) => {
     windowFromEvent(event)?.minimize();
+  });
+
+  // 渲染层首屏挂载完成：显示窗口并允许开始启动动效
+  ipcMain.on('erp:renderer-ready', (event) => {
+    revealWindow(windowFromEvent(event));
   });
 
   ipcMain.on('erp:window-toggle-maximize', (event) => {

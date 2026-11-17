@@ -13,7 +13,27 @@
     />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <!-- 首屏占位：Vue 挂载前的第一帧只呈现登录页左右分栏背景，避免白屏 -->
+      <div class="boot-splash" aria-hidden="true"></div>
+    </div>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #f5f7fb;
+      }
+
+      #app {
+        height: 100%;
+      }
+
+      .boot-splash {
+        height: 100%;
+        background: linear-gradient(90deg, #0f172a 0 57.5%, #f5f7fb 57.5% 100%);
+      }
+    </style>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

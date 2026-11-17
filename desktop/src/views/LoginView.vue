@@ -1,5 +1,5 @@
 <template>
-  <div class="login">
+  <div class="login" :class="{ 'is-animated': animated }">
     <section class="brand-panel">
       <div class="brand-top">
         <div class="mark" aria-hidden="true">E<i>/</i>A</div>
@@ -92,7 +92,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import { login } from '../api';
 
 const emit = defineEmits(['logged-in']);
@@ -100,6 +100,35 @@ const username = ref('buyer');
 const password = ref('buyer123');
 const loading = ref(false);
 const error = ref('');
+
+// 启动动效开关：等主进程确认窗口已显示后再打开，避免动画在隐藏窗口里播完
+const animated = ref(false);
+let stopWindowShown = null;
+let animateFallback = null;
+
+onMounted(() => {
+  const api = window.erpWindow;
+  if (!api?.rendererReady) {
+    // 浏览器调试模式没有主进程回执，挂载后直接播放
+    requestAnimationFrame(() => {
+      animated.value = true;
+    });
+    return;
+  }
+  stopWindowShown = api.onWindowShown(() => {
+    animated.value = true;
+  });
+  api.rendererReady();
+  // 兜底：回执丢失时也要让内容可见
+  animateFallback = setTimeout(() => {
+    animated.value = true;
+  }, 1200);
+});
+
+onUnmounted(() => {
+  if (stopWindowShown) stopWindowShown();
+  if (animateFallback) clearTimeout(animateFallback);
+});
 
 function fill(user, pass) {
   username.value = user;
@@ -237,7 +266,8 @@ async function submit() {
   display: block;
 }
 
-/* 启动动效：标题两行从右滑入，其余元素依次淡入，整段不超过 1s */
+/* 启动动效：标题两行从右滑入，其余元素依次淡入，整段不超过 1s。
+   由 .is-animated 触发——主进程确认窗口已显示后才加上，避免动画在隐藏窗口里播完。 */
 @keyframes brand-line-in {
   from {
     opacity: 0;
@@ -260,18 +290,8 @@ async function submit() {
   }
 }
 
-.brand-main h1 .brand-line {
-  animation: brand-line-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-
-.brand-main h1 .brand-line:nth-child(1) {
-  animation-delay: 60ms;
-}
-
-.brand-main h1 .brand-line:nth-child(2) {
-  animation-delay: 150ms;
-}
-
+/* 动效开始前只保留背景 */
+.brand-main h1 .brand-line,
 .brand-top,
 .brand-main .kicker,
 .brand-main .lead,
@@ -279,42 +299,64 @@ async function submit() {
 .brand-foot,
 .form-card,
 .form-foot {
+  opacity: 0;
+}
+
+.login.is-animated .brand-main h1 .brand-line {
+  animation: brand-line-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.login.is-animated .brand-main h1 .brand-line:nth-child(1) {
+  animation-delay: 60ms;
+}
+
+.login.is-animated .brand-main h1 .brand-line:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.login.is-animated .brand-top,
+.login.is-animated .brand-main .kicker,
+.login.is-animated .brand-main .lead,
+.login.is-animated .capabilities li,
+.login.is-animated .brand-foot,
+.login.is-animated .form-card,
+.login.is-animated .form-foot {
   animation: brand-fade-in 360ms ease-out both;
 }
 
-.brand-top {
+.login.is-animated .brand-top {
   animation-delay: 0ms;
 }
 
-.brand-main .kicker {
+.login.is-animated .brand-main .kicker {
   animation-delay: 180ms;
 }
 
-.brand-main .lead {
+.login.is-animated .brand-main .lead {
   animation-delay: 300ms;
 }
 
-.capabilities li:nth-child(1) {
+.login.is-animated .capabilities li:nth-child(1) {
   animation-delay: 360ms;
 }
 
-.capabilities li:nth-child(2) {
+.login.is-animated .capabilities li:nth-child(2) {
   animation-delay: 410ms;
 }
 
-.capabilities li:nth-child(3) {
+.login.is-animated .capabilities li:nth-child(3) {
   animation-delay: 460ms;
 }
 
-.brand-foot {
+.login.is-animated .brand-foot {
   animation-delay: 480ms;
 }
 
-.form-card {
+.login.is-animated .form-card {
   animation-delay: 220ms;
 }
 
-.form-foot {
+.login.is-animated .form-foot {
   animation-delay: 400ms;
 }
 
@@ -328,6 +370,7 @@ async function submit() {
   .form-card,
   .form-foot {
     animation: none;
+    opacity: 1;
   }
 }
 
