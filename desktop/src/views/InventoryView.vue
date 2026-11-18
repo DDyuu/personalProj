@@ -71,7 +71,7 @@
     </section>
 
     <!-- 常规详情抽屉：点行在右侧看当前批次 / 流水的完整字段 -->
-    <el-drawer v-model="detailVisible" size="520px" :modal="false"
+    <el-drawer v-model="detailVisible" size="520px" modal-class="detail-backdrop"
                class="detail-drawer" :title="detailTitle">
       <InventoryDetailInfo v-if="detailRow" :mode="detailMode" :row="detailRow">
         <template #actions>
@@ -91,7 +91,8 @@
     </TablePreviewDialog>
 
     <!-- 预览详情抽屉：浮在全屏预览之上，与常规详情保持一致 -->
-    <el-drawer v-model="previewDetailVisible" size="520px" :modal="false"
+    <el-drawer v-model="previewDetailVisible" size="520px"
+               modal-class="detail-backdrop"
                append-to-body :z-index="3000" class="detail-drawer"
                :title="previewDetailTitle">
       <InventoryDetailInfo v-if="previewRow" :mode="previewMode" :row="previewRow">

@@ -32,7 +32,7 @@
                           @row-click="(row) => openDetail(row.id)" />
     </section>
 
-    <el-drawer v-model="detailVisible" size="620px" :modal="false"
+    <el-drawer v-model="detailVisible" size="620px" modal-class="detail-backdrop"
                class="detail-drawer" :title="detail?.head?.poNo || '采购单详情'">
       <PurchaseOrderDetailInfo v-if="detail" :detail="detail"
                                @preview-lines="linePreviewVisible = true">
@@ -68,7 +68,8 @@
     </TablePreviewDialog>
 
     <!-- 预览详情抽屉：浮在全屏预览之上，与常规详情保持一致 -->
-    <el-drawer v-model="previewDetailVisible" size="620px" :modal="false"
+    <el-drawer v-model="previewDetailVisible" size="620px"
+               modal-class="detail-backdrop"
                append-to-body :z-index="3000" class="detail-drawer"
                :title="previewDetail?.head?.poNo || '采购单详情'">
       <PurchaseOrderDetailInfo v-if="previewDetail" :detail="previewDetail"

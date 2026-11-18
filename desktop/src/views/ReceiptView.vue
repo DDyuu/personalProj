@@ -29,7 +29,7 @@
                     @row-click="(row) => openDetail(row.id)" />
     </section>
 
-    <el-drawer v-model="detailVisible" size="600px" :modal="false"
+    <el-drawer v-model="detailVisible" size="600px" modal-class="detail-backdrop"
                class="detail-drawer" :title="detail?.head?.grnNo || '收货单详情'">
       <ReceiptDetailInfo v-if="detail" :detail="detail">
         <template #actions>
@@ -51,7 +51,8 @@
     </TablePreviewDialog>
 
     <!-- 预览详情抽屉：浮在全屏预览之上，与常规详情保持一致 -->
-    <el-drawer v-model="previewDetailVisible" size="600px" :modal="false"
+    <el-drawer v-model="previewDetailVisible" size="600px"
+               modal-class="detail-backdrop"
                append-to-body :z-index="3000" class="detail-drawer"
                :title="previewDetail?.head?.grnNo || '收货单详情'">
       <ReceiptDetailInfo v-if="previewDetail" :detail="previewDetail">

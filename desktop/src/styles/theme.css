@@ -398,6 +398,12 @@ textarea:focus-visible,
   backdrop-filter: blur(4px);
 }
 
+/* 详情抽屉：遮罩保持透明，但保留点击拦截，点抽屉外任意位置即关闭返回列表 */
+.el-overlay.detail-backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+
 .el-message-box {
   border-radius: 12px;
   background: var(--surface);
@@ -893,23 +899,9 @@ textarea:focus-visible,
   gap: 8px;
 }
 
-/* 详情抽屉取消全屏遮罩后，用左侧投影把抽屉与页面分层 */
+/* 详情抽屉用左侧投影把抽屉与页面分层 */
 .detail-drawer {
   box-shadow: -18px 0 48px -18px rgba(15, 23, 42, 0.45);
-}
-
-/* 非模态抽屉：定位外层只负责摆放，不能拦截页面点击；只有面板本身可交互 */
-.is-drawer.el-modal-drawer {
-  pointer-events: none;
-}
-
-.is-drawer.el-modal-drawer .el-drawer {
-  pointer-events: auto;
-}
-
-/* 抽屉定位层是 .biz-page 的直接子节点，去掉页面通用间距，紧贴顶栏下沿 */
-.biz-page > .is-drawer.el-modal-drawer {
-  margin-top: 0;
 }
 
 /* 全屏预览主体 */
