@@ -404,6 +404,12 @@ textarea:focus-visible,
   backdrop-filter: none;
 }
 
+/* 全屏预览：遮罩不压暗也不做整屏模糊，避免和虚拟表格滚动叠加拖慢合成 */
+.el-overlay.preview-backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+
 .el-message-box {
   border-radius: 12px;
   background: var(--surface);

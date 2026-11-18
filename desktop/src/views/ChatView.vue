@@ -94,23 +94,26 @@
       </section>
     </main>
 
-    <!-- 宽表不在停靠栏内挤压：点击入口后全屏查看全部列 -->
+    <!-- 宽表不在停靠栏内挤压：点击入口后全屏查看全部列；虚拟滚动避免大结果集卡顿 -->
     <TablePreviewDialog v-model="tablePreviewVisible" title="查询结果 · 全表预览"
                         :subtitle="result?.question || ''"
                         :count="result?.rows?.length || 0">
-      <div class="preview-table-wrap">
-        <el-table :data="result?.rows || []" border stripe
-                  max-height="calc(100vh - 230px)">
-          <el-table-column v-for="col in result?.columns || []" :key="col" :prop="col"
-                           :label="col" min-width="150" show-overflow-tooltip />
-        </el-table>
+      <div class="virtual-table preview-table-wrap">
+        <el-auto-resizer>
+          <template #default="{ height: innerHeight, width }">
+            <el-table-v2 :columns="previewColumns(width)" :data="previewRows"
+                         :width="width" :height="innerHeight"
+                         :row-height="40" :header-height="40" :cache="12"
+                         fixed row-key="__rowKey" />
+          </template>
+        </el-auto-resizer>
       </div>
     </TablePreviewDialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, h, onUnmounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { ask } from '../api';
 import TablePreviewDialog from '../components/TablePreviewDialog.vue';
@@ -141,6 +144,37 @@ const hasRows = computed(() => Boolean(result.value?.rows?.length));
 const isWideTable = computed(
   () => (result.value?.columns?.length || 0) >= WIDE_TABLE_COLS
 );
+
+// NL2SQL 结果没有稳定主键，注入行号供虚拟滚动做 key
+const previewRows = computed(() => (result.value?.rows || []).map(
+  (row, index) => ({ ...row, __rowKey: index })
+));
+
+/** 全屏预览的列：动态列等分可用宽度，最小 140px，超出时横向滚动 */
+function previewColumns(width) {
+  const cols = result.value?.columns || [];
+  if (!cols.length) return [];
+  const columnWidth = Math.max(140, Math.floor((width || 0) / cols.length));
+  return cols.map((col) => ({
+    key: col,
+    dataKey: col,
+    title: col,
+    width: columnWidth,
+    cellRenderer: ({ cellData }) => {
+      const text = cellData === null || cellData === undefined || cellData === ''
+        ? '—' : String(cellData);
+      return h('span', {
+        title: text,
+        style: {
+          display: 'block',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap'
+        }
+      }, text);
+    }
+  }));
+}
 
 const STAGE_TEXTS = [
   '正在理解问题…',
@@ -356,8 +390,14 @@ async function copySql() {
   font-size: 11.5px;
 }
 
-/* 全屏预览里恢复表格滚动条，列多时能看出可以左右查看 */
-.preview-table-wrap :deep(.el-table .el-scrollbar__bar) {
+/* 全屏预览里的虚拟表格：占满弹层剩余高度 */
+.preview-table-wrap {
+  height: calc(100vh - 230px);
+}
+
+/* 恢复虚拟表格的滚动条，列多 / 行多时能看出可以滚动 */
+.preview-table-wrap :deep(.el-vl__horizontal),
+.preview-table-wrap :deep(.el-vl__vertical) {
   display: block;
 }
 

@@ -5,8 +5,8 @@
     <el-auto-resizer>
       <template #default="{ height: innerHeight, width }">
         <el-table-v2 :columns="fitColumns(width)" :data="rows" :width="width" :height="innerHeight"
-                     :row-height="44" :header-height="40" fixed row-key="id"
-                     :row-event-handlers="rowEventHandlers">
+                     :row-height="44" :header-height="40" :cache="12"
+                     fixed row-key="id" :row-event-handlers="rowEventHandlers">
           <template #empty>
             <div class="virtual-empty">没有数据</div>
           </template>
