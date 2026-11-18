@@ -70,10 +70,18 @@
           <pre class="code-block">{{ result.sql }}</pre>
         </div>
 
-        <el-table v-if="result.rows && result.rows.length"
+        <el-table v-if="hasRows && !isWideTable"
                   :data="result.rows" border stripe max-height="460">
           <el-table-column v-for="col in result.columns" :key="col" :prop="col" :label="col" />
         </el-table>
+        <button v-else-if="hasRows" type="button" class="result-table-card"
+                @click="tablePreviewVisible = true">
+          <span class="result-table-label">结果表格</span>
+          <span class="result-table-meta">
+            {{ result.rows.length }} 行 × {{ result.columns.length }} 列
+          </span>
+          <span class="result-table-action">全屏查看</span>
+        </button>
         <div v-else-if="!result.error" class="empty-state">
           没有查到数据。可以换一个时间范围或业务对象再试。
         </div>
@@ -85,13 +93,27 @@
         <div><span>03</span>行级权限注入后执行</div>
       </section>
     </main>
+
+    <!-- 宽表不在停靠栏内挤压：点击入口后全屏查看全部列 -->
+    <TablePreviewDialog v-model="tablePreviewVisible" title="查询结果 · 全表预览"
+                        :subtitle="result?.question || ''"
+                        :count="result?.rows?.length || 0">
+      <div class="preview-table-wrap">
+        <el-table :data="result?.rows || []" border stripe
+                  max-height="calc(100vh - 230px)">
+          <el-table-column v-for="col in result?.columns || []" :key="col" :prop="col"
+                           :label="col" min-width="150" show-overflow-tooltip />
+        </el-table>
+      </div>
+    </TablePreviewDialog>
   </div>
 </template>
 
 <script setup>
-import { onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { ask } from '../api';
+import TablePreviewDialog from '../components/TablePreviewDialog.vue';
 
 const props = defineProps({
   session: { type: Object, required: true },
@@ -110,7 +132,15 @@ const error = ref('');
 const result = ref(null);
 const copied = ref(false);
 const stageText = ref('');
+const tablePreviewVisible = ref(false);
 let stageTimer = null;
+
+// 停靠栏宽度有限：超过 3 列的表格改为全屏预览，避免聊天区横向滚动
+const WIDE_TABLE_COLS = 4;
+const hasRows = computed(() => Boolean(result.value?.rows?.length));
+const isWideTable = computed(
+  () => (result.value?.columns?.length || 0) >= WIDE_TABLE_COLS
+);
 
 const STAGE_TEXTS = [
   '正在理解问题…',
@@ -286,6 +316,51 @@ async function copySql() {
   gap: 6px;
 }
 
+/* 宽表入口：不在停靠栏内渲染表格，点开后全屏查看 */
+.result-table-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.03);
+  color: var(--text-soft);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.result-table-card:hover {
+  border-color: rgba(30, 64, 175, 0.35);
+  background: rgba(30, 64, 175, 0.05);
+}
+
+.result-table-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.result-table-meta {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.result-table-action {
+  margin-left: auto;
+  color: var(--accent-deep);
+  font-size: 11.5px;
+}
+
+/* 全屏预览里恢复表格滚动条，列多时能看出可以左右查看 */
+.preview-table-wrap :deep(.el-table .el-scrollbar__bar) {
+  display: block;
+}
+
 .notes {
   display: flex;
   flex-direction: column;
@@ -295,6 +370,8 @@ async function copySql() {
 
 .notes p {
   display: flex;
+  /* 口径说明可能是多行，标签在整行内垂直居中 */
+  align-items: center;
   gap: 10px;
   margin: 0;
   color: var(--text-soft);
@@ -303,6 +380,9 @@ async function copySql() {
 
 .notes span {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 1px 7px;
   border-radius: 4px;
   background: var(--accent-soft);

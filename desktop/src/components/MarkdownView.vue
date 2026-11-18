@@ -1,9 +1,13 @@
 <template>
-  <div class="markdown" v-html="rendered"></div>
+  <div class="markdown" v-html="parsed.html" @click="openTablePreview"></div>
+  <el-dialog v-model="tablePreviewVisible" fullscreen
+             append-to-body :title="tablePreviewTitle">
+    <div class="md-table-dialog-body markdown" v-html="tablePreviewHtml"></div>
+  </el-dialog>
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
@@ -86,16 +90,68 @@ function appendCursor(html) {
   return html.slice(0, lastIndex) + CURSOR + html.slice(lastIndex);
 }
 
-const rendered = computed(() => {
+// 宽表在聊天气泡里放不下（尤其 400px 停靠栏），改成一个入口卡片，
+// 点击后在弹层里按内容列宽完整查看；窄表仍内联显示。
+const MIN_PREVIEW_COLS = 4;
+
+const tablePreviewVisible = ref(false);
+const tablePreviewHtml = ref('');
+const tablePreviewTitle = ref('');
+
+function extractWideTables(html) {
+  if (typeof DOMParser === 'undefined' || !html.includes('<table')) {
+    return { html, tables: [] };
+  }
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  const root = doc.body.firstElementChild;
+  if (!root) return { html, tables: [] };
+
+  const tables = [];
+  for (const table of root.querySelectorAll('table')) {
+    const headRow = table.querySelector('thead tr:last-child') || table.querySelector('tr');
+    const cols = headRow ? headRow.children.length : 0;
+    if (cols < MIN_PREVIEW_COLS) continue;
+    const body = table.querySelector('tbody');
+    const rows = body ? body.rows.length : Math.max(0, table.rows.length - 1);
+    const index = tables.length;
+    tables.push({ html: table.outerHTML, cols, rows });
+
+    const card = doc.createElement('button');
+    card.type = 'button';
+    card.className = 'md-table-card';
+    card.dataset.index = String(index);
+    card.innerHTML = '<span class="md-table-card-label">表格</span>'
+      + `<span class="md-table-card-meta">${cols} 列 × ${rows} 行</span>`
+      + '<span class="md-table-card-action">全屏查看</span>';
+    table.replaceWith(card);
+  }
+  return { html: tables.length ? root.innerHTML : html, tables };
+}
+
+const parsed = computed(() => {
   const source = props.content || '';
-  if (!source.trim()) return '';
+  if (!source.trim()) return { html: '', tables: [] };
   const html = String(marked.parse(normalizeMarkdown(source), { async: false }));
   const safe = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     ADD_ATTR: ['target', 'rel']
   });
-  return props.streaming ? appendCursor(safe) : safe;
+  const { html: transformed, tables } = extractWideTables(safe);
+  return {
+    html: props.streaming ? appendCursor(transformed) : transformed,
+    tables
+  };
 });
+
+function openTablePreview(event) {
+  const card = event.target.closest?.('.md-table-card');
+  if (!card) return;
+  const table = parsed.value.tables[Number(card.dataset.index)];
+  if (!table) return;
+  tablePreviewHtml.value = table.html;
+  tablePreviewTitle.value = `表格预览 · ${table.cols} 列 × ${table.rows} 行`;
+  tablePreviewVisible.value = true;
+}
 </script>
 
 <style scoped>
@@ -240,6 +296,68 @@ const rendered = computed(() => {
 
 .markdown :deep(tr:nth-child(even) td) {
   background: rgba(248, 250, 252, 0.7);
+}
+
+/* 宽表：气泡内只显示入口卡片，点击打开全屏弹层（v-html 内容需要 :deep） */
+.markdown :deep(.md-table-card) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.03);
+  color: var(--text-soft);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.markdown :deep(.md-table-card:hover) {
+  border-color: rgba(30, 64, 175, 0.35);
+  background: rgba(30, 64, 175, 0.05);
+}
+
+.markdown :deep(.md-table-card-label) {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.markdown :deep(.md-table-card-meta) {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.markdown :deep(.md-table-card-action) {
+  margin-left: auto;
+  color: var(--accent-deep);
+  font-size: 11.5px;
+}
+
+.md-table-dialog-body {
+  max-height: calc(100vh - 200px);
+  overflow: auto;
+}
+
+/* 弹层里列宽按内容自适应，必要时横向滚动；气泡内仍保持整宽换行 */
+.md-table-dialog-body :deep(table) {
+  width: auto;
+  min-width: 100%;
+  max-width: none;
+  table-layout: auto;
+}
+
+.md-table-dialog-body :deep(thead th) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f8fafc;
 }
 
 .markdown :deep(hr) {
