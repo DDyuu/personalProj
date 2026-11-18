@@ -26,6 +26,7 @@
       <p v-if="error" class="error-text">{{ error }}</p>
 
       <ReceiptTable :rows="receipts" :loading="loading" fill
+                    :pending-ids="pendingGrnIds"
                     @row-click="(row) => openDetail(row.id)" />
     </section>
 
@@ -34,8 +35,14 @@
       <ReceiptDetailInfo v-if="detail" :detail="detail">
         <template #actions>
           <div class="biz-toolbar">
-            <el-button v-if="detail.head.status === 'DRAFT'" type="primary" size="small"
-                       :loading="posting" @click="postOrder(detail)">过账</el-button>
+            <el-tag v-if="detail.head.status === 'DRAFT' && pendingFor('grn', detail.head.id)"
+                    type="warning" size="small">
+              审批中 #{{ pendingFor('grn', detail.head.id)?.id }}
+            </el-tag>
+            <el-button v-else-if="detail.head.status === 'DRAFT'" type="primary" size="small"
+                       :loading="posting" @click="postOrder(detail)">
+              {{ canPost ? '过账' : '申请过账' }}
+            </el-button>
             <el-button size="small" @click="askAgentFromDetail">问 Agent</el-button>
           </div>
         </template>
@@ -46,6 +53,7 @@
     <TablePreviewDialog v-model="previewVisible" title="收货管理 · 全表预览"
                         :subtitle="previewSubtitle" :count="receipts.length">
       <ReceiptTable :rows="receipts" :loading="loading"
+                    :pending-ids="pendingGrnIds"
                     @row-click="openPreviewDetail"
                     height="calc(100vh - 230px)" />
     </TablePreviewDialog>
@@ -58,8 +66,14 @@
       <ReceiptDetailInfo v-if="previewDetail" :detail="previewDetail">
         <template #actions>
           <div class="biz-toolbar">
-            <el-button v-if="previewDetail.head.status === 'DRAFT'" type="primary" size="small"
-                       :loading="posting" @click="postOrder(previewDetail)">过账</el-button>
+            <el-tag v-if="previewDetail.head.status === 'DRAFT' && pendingFor('grn', previewDetail.head.id)"
+                    type="warning" size="small">
+              审批中 #{{ pendingFor('grn', previewDetail.head.id)?.id }}
+            </el-tag>
+            <el-button v-else-if="previewDetail.head.status === 'DRAFT'" type="primary" size="small"
+                       :loading="posting" @click="postOrder(previewDetail)">
+              {{ canPost ? '过账' : '申请过账' }}
+            </el-button>
             <el-button size="small" @click="askAgentFromPreview">问 Agent</el-button>
           </div>
         </template>
@@ -70,8 +84,10 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { getReceipt, listReceipts, postGrn } from '../api';
+import { submitApproval, usePendingApprovals } from '../approvalActions';
+import { hasPermission } from '../permissions';
 import { askAgent } from '../workbenchState';
 import ReceiptTable from '../components/ReceiptTable.vue';
 import ReceiptDetailInfo from '../components/ReceiptDetailInfo.vue';
@@ -91,6 +107,9 @@ const posting = ref(false);
 const previewVisible = ref(false);
 const previewDetailVisible = ref(false);
 const previewDetail = ref(null);
+const canPost = computed(() => hasPermission(props.session, 'grn.post'));
+const { refreshPendingApprovals, pendingFor, pendingIdsOf } = usePendingApprovals(props.session);
+const pendingGrnIds = computed(() => pendingIdsOf('grn'));
 const previewSubtitle = computed(() => {
   const label = status.value === 'DRAFT' ? '草稿'
     : status.value === 'POSTED' ? '已过账' : '全部';
@@ -146,6 +165,25 @@ watch(previewVisible, (open) => {
 /** 过账后刷新列表，并同步当前打开的常规抽屉 / 预览详情抽屉 */
 async function postOrder(order) {
   if (!order) return;
+  if (!canPost.value) {
+    try {
+      await ElMessageBox.confirm(
+        '收货单过账需要管理员处理，提交后将进入管理中心待办。是否提交申请？',
+        '申请过账',
+        { confirmButtonText: '提交申请', cancelButtonText: '取消' }
+      );
+    } catch {
+      return;
+    }
+    const created = await submitApproval(props.session.token, {
+      permissionCode: 'grn.post',
+      actionType: 'post_grn',
+      targetType: 'grn',
+      targetId: String(order.head.id)
+    });
+    if (created) await refreshPendingApprovals();
+    return;
+  }
   posting.value = true;
   try {
     await postGrn(props.session.token, order.head.id);
@@ -179,5 +217,8 @@ function askAgentFromPreview() {
   if (grnNo) askAgent(grnNo);
 }
 
-onMounted(load);
+onMounted(() => {
+  load();
+  refreshPendingApprovals();
+});
 </script>

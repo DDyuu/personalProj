@@ -437,3 +437,42 @@ export async function listMasterWarehouses(token) {
 export async function listMasterMaterials(token, keyword) {
   return requestJson(`/api/biz/master/materials${queryString({ keyword })}`, { token });
 }
+
+// ---------- 敏感操作审批 ----------
+
+export async function requestApproval(token, payload) {
+  return requestJson('/api/approvals', { method: 'POST', token, body: payload });
+}
+
+export async function listMyApprovals(token, status = '') {
+  return requestJson(`/api/approvals/mine${queryString({ status })}`, { token });
+}
+
+export async function adminListApprovals(token, params = {}) {
+  return requestJson(`/api/admin/approvals${queryString(params)}`, { token });
+}
+
+export async function adminApprovalPendingCount(token) {
+  return requestJson('/api/admin/approvals/pending-count', { token });
+}
+
+export async function adminDecideApproval(token, id, approve, note = '') {
+  const action = approve ? 'approve' : 'reject';
+  return requestJson(`/api/admin/approvals/${id}/${action}`, {
+    method: 'POST', token, body: { note }
+  });
+}
+
+// ---------- 审计 ----------
+
+export async function adminListToolCalls(token, params = {}) {
+  return requestJson(`/api/admin/audit/tool-calls${queryString(params)}`, { token });
+}
+
+export async function adminListOperations(token, params = {}) {
+  return requestJson(`/api/admin/audit/operations${queryString(params)}`, { token });
+}
+
+export async function adminListUsers(token) {
+  return requestJson('/api/admin/audit/users', { token });
+}

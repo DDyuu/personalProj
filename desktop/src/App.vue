@@ -48,7 +48,7 @@
         </div>
 
         <nav class="rail-nav" aria-label="主导航">
-          <button v-for="item in tabs" :key="item.key" type="button"
+          <button v-for="item in navTabs" :key="item.key" type="button"
                   class="nav-item" :class="{ active: bizNav.tab === item.key }"
                   :aria-current="bizNav.tab === item.key ? 'page' : undefined"
                   @click="bizNav.tab = item.key">
@@ -89,7 +89,7 @@
           </div>
 
           <nav class="compact-nav" aria-label="主导航">
-            <button v-for="item in tabs" :key="item.key" type="button"
+            <button v-for="item in navTabs" :key="item.key" type="button"
                     :class="{ active: bizNav.tab === item.key }"
                     @click="bizNav.tab = item.key">{{ item.label }}</button>
           </nav>
@@ -103,6 +103,7 @@
               <PurchaseOrderView v-else-if="bizNav.tab === 'purchase'" :session="session" />
               <ReceiptView v-else-if="bizNav.tab === 'receipt'" :session="session" />
               <InventoryView v-else-if="bizNav.tab === 'inventory'" :session="session" />
+              <AdminView v-else-if="bizNav.tab === 'admin'" :session="session" />
               <ApView v-else :session="session" />
             </main>
             <AgentDock :session="session" @open-overlay="openOverlay" />
@@ -128,6 +129,7 @@ import WorkbenchView from './views/WorkbenchView.vue';
 import PurchaseOrderView from './views/PurchaseOrderView.vue';
 import ReceiptView from './views/ReceiptView.vue';
 import InventoryView from './views/InventoryView.vue';
+import AdminView from './views/AdminView.vue';
 import ApView from './views/ApView.vue';
 import EntryView from './views/EntryView.vue';
 import EntryChatView from './views/EntryChatView.vue';
@@ -173,9 +175,20 @@ const overlayKey = ref('');
 const maximized = ref(false);
 const isElectron = Boolean(window.erpBridge?.isElectron);
 
+// 管理中心仅对 admin 可见；普通采购员不展示入口
+const ADMIN_TAB = {
+  key: 'admin', index: '06', label: '管理中心',
+  paths: ['M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z', 'M9 12l2 2 4-4']
+};
+
 const overlayTitle = computed(() => OVERLAY_TITLES[overlayKey.value] || '');
+const navTabs = computed(() => (
+  Array.isArray(session.value?.roles) && session.value.roles.includes('admin')
+    ? [...tabs, ADMIN_TAB]
+    : tabs
+));
 const activeTab = computed(
-  () => tabs.find((item) => item.key === bizNav.tab) || tabs[0]
+  () => navTabs.value.find((item) => item.key === bizNav.tab) || navTabs.value[0]
 );
 
 const scopeLabel = computed(() => {

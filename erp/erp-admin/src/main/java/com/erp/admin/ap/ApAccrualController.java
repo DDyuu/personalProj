@@ -7,6 +7,8 @@ import com.erp.ap.accrual.ApAccrualRepository;
 import com.erp.ap.accrual.ApAccrualService;
 import com.erp.ap.invoice.ApConflictException;
 import com.erp.ap.invoice.ApNotFoundException;
+import com.erp.common.security.Permissions;
+import com.erp.common.security.RequirePermission;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,6 +39,7 @@ public class ApAccrualController {
     }
 
     @PostMapping("/generate")
+    @RequirePermission(Permissions.AP_ACCRUAL_GENERATE)
     public ApAccrualService.GenerateResult generate(
             @RequestBody Map<String, String> body,
             Authentication authentication) {

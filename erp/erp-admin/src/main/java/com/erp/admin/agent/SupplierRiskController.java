@@ -3,6 +3,8 @@ package com.erp.admin.agent;
 import com.erp.admin.security.DataScopeResolver;
 import com.erp.admin.security.LoginUser;
 import com.erp.admin.security.UserMapper;
+import com.erp.common.security.Permissions;
+import com.erp.common.security.RequirePermission;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -56,6 +58,7 @@ public class SupplierRiskController {
     }
 
     @PostMapping("/review")
+    @RequirePermission(Permissions.SUPPLIER_RISK_REVIEW)
     public Map<String, Object> review(@RequestBody ReviewRequest request,
                                       Authentication authentication) {
         LoginUser user = requireAllScope(authentication);
@@ -72,6 +75,7 @@ public class SupplierRiskController {
     }
 
     @PostMapping("/review-high-risk")
+    @RequirePermission(Permissions.SUPPLIER_RISK_REVIEW)
     public Map<String, Object> reviewHighRisk(@RequestBody(required = false) BatchReviewRequest request,
                                               Authentication authentication) {
         LoginUser user = requireAllScope(authentication);

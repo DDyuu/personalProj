@@ -4,6 +4,8 @@ import com.erp.admin.security.DataScopeResolver;
 import com.erp.admin.security.LoginUser;
 import com.erp.admin.security.UserMapper;
 import com.erp.agent.entry.DocEntryService;
+import com.erp.common.security.Permissions;
+import com.erp.common.security.RequirePermission;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,6 +49,7 @@ public class DocEntryController {
     }
 
     @PostMapping("/actions/{id}/approve")
+    @RequirePermission(Permissions.ENTRY_DRAFT_CONFIRM)
     public Map<String, Object> approve(@PathVariable("id") long id,
                                        @RequestBody DocEntryService.ApproveRequest request,
                                        Authentication authentication) {
@@ -62,6 +65,7 @@ public class DocEntryController {
     }
 
     @PostMapping("/actions/{id}/reject")
+    @RequirePermission(Permissions.ENTRY_DRAFT_CONFIRM)
     public Map<String, Object> reject(@PathVariable("id") long id,
                                       @RequestBody(required = false) Map<String, String> body,
                                       Authentication authentication) {

@@ -54,4 +54,10 @@ public class UserMapper {
                         + "WHERE ur.user_id = ? ORDER BY rd.dept_id",
                 Long.class, userId);
     }
+
+    public List<Map<String, Object>> findAllUsers() {
+        return jdbc.queryForList(
+                "SELECT user_id, user_name, nick_name FROM erp.sys_user "
+                        + "WHERE status = '0' AND del_flag = '0' ORDER BY user_id");
+    }
 }

@@ -3,6 +3,8 @@ package com.erp.admin.agent;
 import com.erp.admin.security.DataScopeResolver;
 import com.erp.admin.security.LoginUser;
 import com.erp.admin.security.UserMapper;
+import com.erp.common.security.Permissions;
+import com.erp.common.security.RequirePermission;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +36,7 @@ public class EntryExtractController {
     }
 
     @PostMapping("/extract")
+    @RequirePermission(Permissions.AGENT_ENTRY_DRAFT)
     public Map<String, Object> extract(@RequestBody ExtractRequest request,
                                        Authentication authentication) {
         if (request.fileName() == null || request.contentBase64() == null

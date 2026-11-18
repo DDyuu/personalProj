@@ -63,6 +63,14 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="审批" width="90">
+          <template #default="{ row }">
+            <el-tag v-if="pendingInvoiceIds.includes(row.id)" type="warning" size="small">
+              审批中
+            </el-tag>
+            <span v-else class="muted">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="匹配统计" min-width="190">
           <template #default="{ row }">{{ matchText(row) }}</template>
         </el-table-column>
@@ -83,8 +91,13 @@
           <el-tag :type="statusTagType(detail.head.status)">
             {{ statusLabel(detail.head.status) }}
           </el-tag>
-          <el-button type="primary" size="small" :loading="approving"
-                     :disabled="!canApprove" @click="approve">放行</el-button>
+          <el-tag v-if="pendingFor('ap_invoice', detail.head.id)" type="warning" size="small">
+            审批中 #{{ pendingFor('ap_invoice', detail.head.id)?.id }}
+          </el-tag>
+          <el-button v-else type="primary" size="small" :loading="approving"
+                     :disabled="!canApprove" @click="approve">
+            {{ canRelease ? '放行' : '申请放行' }}
+          </el-button>
         </div>
       </div>
 
@@ -154,8 +167,13 @@
                           value-format="YYYY-MM" placeholder="期间"
                           style="width: 140px" @change="loadAccruals" />
           <el-button size="small" :loading="loadingAccruals" @click="loadAccruals">查询</el-button>
-          <el-button type="primary" size="small" :loading="generating"
-                     @click="generateAccruals">生成暂估</el-button>
+          <el-tag v-if="pendingAccrual" type="warning" size="small">
+            审批中 #{{ pendingAccrual.id }}
+          </el-tag>
+          <el-button v-else type="primary" size="small" :loading="generating"
+                     @click="generateAccruals">
+            {{ canGenerateAccrual ? '生成暂估' : '申请生成' }}
+          </el-button>
         </div>
       </div>
 
@@ -300,6 +318,8 @@ import {
   approveApInvoice, generateApAccruals, getApInvoice, listApAccruals,
   listApInvoices, registerApInvoice
 } from '../api';
+import { submitApproval, usePendingApprovals } from '../approvalActions';
+import { hasPermission } from '../permissions';
 import { bizNav, takeInvoiceFocus } from '../workbenchState';
 
 const props = defineProps({ session: { type: Object, required: true } });
@@ -318,6 +338,11 @@ const accruals = ref([]);
 const loadingAccruals = ref(false);
 const generating = ref(false);
 const generateSummary = ref(null);
+const canRelease = computed(() => hasPermission(props.session, 'ap.invoice.release'));
+const canGenerateAccrual = computed(() => hasPermission(props.session, 'ap.accrual.generate'));
+const { refreshPendingApprovals, pendingFor, pendingIdsOf } = usePendingApprovals(props.session);
+const pendingInvoiceIds = computed(() => pendingIdsOf('ap_invoice'));
+const pendingAccrual = computed(() => pendingFor('ap_accrual', period.value));
 
 const registerVisible = ref(false);
 const submitting = ref(false);
@@ -378,8 +403,7 @@ const summaryText = computed(() => {
 });
 
 onMounted(async () => {
-  await loadInvoices();
-  await loadAccruals();
+  await Promise.all([loadInvoices(), loadAccruals(), refreshPendingApprovals()]);
   openFocusedInvoice();
 });
 
@@ -488,7 +512,7 @@ async function approve() {
   try {
     const { value } = await ElMessageBox.prompt(
       required ? '存在阻断差异，放行必须填写理由' : '放行理由（可选）',
-      `放行发票 ${head.invoiceNo}`,
+      canRelease.value ? `放行发票 ${head.invoiceNo}` : `申请放行 ${head.invoiceNo}`,
       {
         inputPlaceholder: required ? '例如：供应商已提供价格确认函' : '可选',
         inputValidator: (v) => !required || (v && v.trim().length > 0) || '存在阻断差异，必须填写理由'
@@ -497,6 +521,19 @@ async function approve() {
     reason = (value || '').trim();
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '放行失败');
+    return;
+  }
+
+  if (!canRelease.value) {
+    const created = await submitApproval(props.session.token, {
+      permissionCode: 'ap.invoice.release',
+      actionType: 'release_invoice',
+      targetType: 'ap_invoice',
+      targetId: String(head.id),
+      payload: { reason },
+      reason
+    });
+    if (created) await refreshPendingApprovals();
     return;
   }
 
@@ -603,6 +640,26 @@ async function loadAccruals() {
 async function generateAccruals() {
   if (!period.value) {
     ElMessage.error('请选择暂估期间');
+    return;
+  }
+  if (!canGenerateAccrual.value) {
+    try {
+      await ElMessageBox.confirm(
+        `生成 ${period.value} 暂估需要管理员审批，提交后由管理员执行。是否提交申请？`,
+        '申请生成暂估',
+        { confirmButtonText: '提交申请', cancelButtonText: '取消' }
+      );
+    } catch {
+      return;
+    }
+    const created = await submitApproval(props.session.token, {
+      permissionCode: 'ap.accrual.generate',
+      actionType: 'generate_accrual',
+      targetType: 'ap_accrual',
+      targetId: period.value,
+      payload: { period: period.value }
+    });
+    if (created) await refreshPendingApprovals();
     return;
   }
   generating.value = true;

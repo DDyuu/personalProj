@@ -21,15 +21,18 @@ public class AuthController {
     private final DataScopeResolver dataScopeResolver;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
+    private final PermissionService permissionService;
 
     public AuthController(UserMapper userMapper,
                           DataScopeResolver dataScopeResolver,
                           JwtService jwtService,
-                          PasswordEncoder passwordEncoder) {
+                          PasswordEncoder passwordEncoder,
+                          PermissionService permissionService) {
         this.userMapper = userMapper;
         this.dataScopeResolver = dataScopeResolver;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
+        this.permissionService = permissionService;
     }
 
     public record LoginRequest(String username, String password) {
@@ -37,7 +40,8 @@ public class AuthController {
 
     public record LoginResponse(String token, Long userId, String userName,
                                 String nickName, Long deptId,
-                                List<Long> deptIds, String dataScope) {
+                                List<Long> deptIds, String dataScope,
+                                List<String> roles, List<String> permissions) {
     }
 
     @PostMapping("/login")
@@ -56,7 +60,8 @@ public class AuthController {
         String token = jwtService.issue(userId, request.username());
 
         return new LoginResponse(token, user.userId(), user.userName(), user.nickName(),
-                user.deptId(), user.deptIds(), user.dataScope());
+                user.deptId(), user.deptIds(), user.dataScope(),
+                permissionService.rolesOf(userId), permissionService.permissionsOf(userId));
     }
 
     @GetMapping("/me")
@@ -73,6 +78,7 @@ public class AuthController {
                 String.valueOf(row.get("nick_name")), deptId);
 
         return new LoginResponse(null, user.userId(), user.userName(), user.nickName(),
-                user.deptId(), user.deptIds(), user.dataScope());
+                user.deptId(), user.deptIds(), user.dataScope(),
+                permissionService.rolesOf(userId), permissionService.permissionsOf(userId));
     }
 }

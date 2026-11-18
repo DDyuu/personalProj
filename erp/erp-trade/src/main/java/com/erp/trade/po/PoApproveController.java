@@ -1,5 +1,7 @@
 package com.erp.trade.po;
 
+import com.erp.common.security.Permissions;
+import com.erp.common.security.RequirePermission;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +20,7 @@ public class PoApproveController {
     }
 
     @PostMapping("/{id}/approve")
+    @RequirePermission(Permissions.PO_APPROVE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void approve(@PathVariable("id") long id) {
         service.approve(id);

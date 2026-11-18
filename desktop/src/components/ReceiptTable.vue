@@ -25,7 +25,8 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   height: { type: String, default: 'calc(100vh - 490px)' },
   fill: { type: Boolean, default: false },
-  clickable: { type: Boolean, default: true }
+  clickable: { type: Boolean, default: true },
+  pendingIds: { type: Array, default: () => [] }
 });
 
 const emit = defineEmits(['row-click']);
@@ -60,6 +61,12 @@ const columns = [
     cellRenderer: ({ rowData }) => h(ElTag, {
       type: rowData.status === 'POSTED' ? 'success' : 'info', size: 'small'
     }, () => (rowData.status === 'POSTED' ? '已过账' : '草稿'))
+  },
+  {
+    key: 'approval', title: '审批', width: 90, minWidth: 64,
+    cellRenderer: ({ rowData }) => (props.pendingIds || []).includes(rowData.id)
+      ? h(ElTag, { type: 'warning', size: 'small' }, () => '审批中')
+      : h('span', { class: 'muted' }, '—')
   },
   {
     key: 'receivedQty', dataKey: 'receivedQty', title: '收货数量', width: 110, minWidth: 80,

@@ -1,5 +1,7 @@
 package com.erp.trade.grn;
 
+import com.erp.common.security.Permissions;
+import com.erp.common.security.RequirePermission;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +20,7 @@ public class GrnPostController {
     }
 
     @PostMapping("/{id}/post")
+    @RequirePermission(Permissions.GRN_POST)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void post(@PathVariable("id") long id) {
         service.post(id);

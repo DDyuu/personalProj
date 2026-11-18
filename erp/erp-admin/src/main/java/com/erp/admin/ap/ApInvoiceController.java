@@ -7,6 +7,8 @@ import com.erp.ap.invoice.ApConflictException;
 import com.erp.ap.invoice.ApInvoiceRepository;
 import com.erp.ap.invoice.ApInvoiceService;
 import com.erp.ap.invoice.ApNotFoundException;
+import com.erp.common.security.Permissions;
+import com.erp.common.security.RequirePermission;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -71,6 +73,7 @@ public class ApInvoiceController {
     }
 
     @PostMapping("")
+    @RequirePermission(Permissions.AP_INVOICE_CREATE)
     public ApInvoiceService.InvoiceView register(
             @RequestBody ApInvoiceService.RegisterRequest request,
             Authentication authentication) {
@@ -87,6 +90,7 @@ public class ApInvoiceController {
     }
 
     @PostMapping("/{id}/approve")
+    @RequirePermission(Permissions.AP_INVOICE_RELEASE)
     public ApInvoiceRepository.InvoiceHead approve(
             @PathVariable("id") long id,
             @RequestBody(required = false) Map<String, String> body,

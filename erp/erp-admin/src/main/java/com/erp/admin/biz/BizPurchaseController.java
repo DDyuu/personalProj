@@ -1,6 +1,8 @@
 package com.erp.admin.biz;
 
 import com.erp.admin.security.LoginUser;
+import com.erp.common.security.Permissions;
+import com.erp.common.security.RequirePermission;
 import com.erp.trade.grn.GrnQueryService;
 import com.erp.trade.po.PoQueryService;
 import org.springframework.security.core.Authentication;
@@ -52,6 +54,7 @@ public class BizPurchaseController {
     }
 
     @PostMapping("")
+    @RequirePermission(Permissions.PO_CREATE)
     public PoQueryService.PoDetail create(
             @RequestBody PoQueryService.CreatePoRequest request,
             Authentication authentication) {
@@ -60,6 +63,7 @@ public class BizPurchaseController {
     }
 
     @PostMapping("/{id}/receipts")
+    @RequirePermission(Permissions.GRN_CREATE_DRAFT)
     public GrnQueryService.GrnDetail createReceipt(
             @PathVariable("id") long id,
             @RequestBody GrnQueryService.CreateGrnRequest request,

@@ -29,6 +29,7 @@
       <p v-if="error" class="error-text">{{ error }}</p>
 
       <PurchaseOrderTable :rows="orders" :loading="loading" fill
+                          :pending-ids="pendingPoIds"
                           @row-click="(row) => openDetail(row.id)" />
     </section>
 
@@ -38,8 +39,14 @@
                                @preview-lines="linePreviewVisible = true">
         <template #actions>
           <div class="biz-toolbar">
-            <el-button v-if="detail.head.status === 'DRAFT'" type="primary" size="small"
-                       :loading="approving" @click="approveOrder(detail)">审批</el-button>
+            <el-tag v-if="detail.head.status === 'DRAFT' && pendingFor('po', detail.head.id)"
+                    type="warning" size="small">
+              审批中 #{{ pendingFor('po', detail.head.id)?.id }}
+            </el-tag>
+            <el-button v-else-if="detail.head.status === 'DRAFT'" type="primary" size="small"
+                       :loading="approving" @click="approveOrder(detail)">
+              {{ canApprove ? '审批' : '申请审批' }}
+            </el-button>
             <el-button v-if="detail.head.status === 'APPROVED'" size="small"
                        @click="openReceiptDialog(detail)">生成收货单</el-button>
             <el-button size="small" @click="askAgentFromDetail">问 Agent</el-button>
@@ -63,6 +70,7 @@
     <TablePreviewDialog v-model="previewVisible" title="采购订单 · 全表预览"
                         :subtitle="previewSubtitle" :count="orders.length">
       <PurchaseOrderTable :rows="orders" :loading="loading"
+                          :pending-ids="pendingPoIds"
                           @row-click="openPreviewDetail"
                           height="calc(100vh - 230px)" />
     </TablePreviewDialog>
@@ -76,9 +84,15 @@
                                :show-line-preview="false">
         <template #actions>
           <div class="biz-toolbar">
-            <el-button v-if="previewDetail.head.status === 'DRAFT'" type="primary"
+            <el-tag v-if="previewDetail.head.status === 'DRAFT' && pendingFor('po', previewDetail.head.id)"
+                    type="warning" size="small">
+              审批中 #{{ pendingFor('po', previewDetail.head.id)?.id }}
+            </el-tag>
+            <el-button v-else-if="previewDetail.head.status === 'DRAFT'" type="primary"
                        size="small" :loading="approving"
-                       @click="approveOrder(previewDetail)">审批</el-button>
+                       @click="approveOrder(previewDetail)">
+              {{ canApprove ? '审批' : '申请审批' }}
+            </el-button>
             <el-button v-if="previewDetail.head.status === 'APPROVED'" size="small"
                        @click="openReceiptDialog(previewDetail)">生成收货单</el-button>
             <el-button size="small" @click="askAgentFromPreview">问 Agent</el-button>
@@ -91,10 +105,12 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   getPurchaseOrder, listPurchaseOrders, postPoApprove
 } from '../api';
+import { submitApproval, usePendingApprovals } from '../approvalActions';
+import { hasPermission } from '../permissions';
 import { askAgent, bizNav, takeOrderCreate, takeOrderFocus } from '../workbenchState';
 import CreatePurchaseOrderDialog from '../components/CreatePurchaseOrderDialog.vue';
 import CreateReceiptDialog from '../components/CreateReceiptDialog.vue';
@@ -119,6 +135,9 @@ const receiptTarget = ref(null);
 const previewVisible = ref(false);
 const previewDetailVisible = ref(false);
 const previewDetail = ref(null);
+const canApprove = computed(() => hasPermission(props.session, 'po.approve'));
+const { refreshPendingApprovals, pendingFor, pendingIdsOf } = usePendingApprovals(props.session);
+const pendingPoIds = computed(() => pendingIdsOf('po'));
 const linePreviewVisible = ref(false);
 const detailSubtitle = computed(() => (
   detail.value
@@ -184,6 +203,25 @@ watch(previewVisible, (open) => {
 
 async function approveOrder(order) {
   if (!order) return;
+  if (!canApprove.value) {
+    try {
+      await ElMessageBox.confirm(
+        '采购单审批需要管理员处理，提交后将进入管理中心待办。是否提交申请？',
+        '申请审批',
+        { confirmButtonText: '提交申请', cancelButtonText: '取消' }
+      );
+    } catch {
+      return;
+    }
+    const created = await submitApproval(props.session.token, {
+      permissionCode: 'po.approve',
+      actionType: 'approve_po',
+      targetType: 'po',
+      targetId: String(order.head.id)
+    });
+    if (created) await refreshPendingApprovals();
+    return;
+  }
   approving.value = true;
   try {
     await postPoApprove(props.session.token, order.head.id);
@@ -245,7 +283,7 @@ watch(() => bizNav.orderCreateTick, () => {
 });
 
 onMounted(async () => {
-  await load();
+  await Promise.all([load(), refreshPendingApprovals()]);
   const focusId = takeOrderFocus();
   if (focusId) openDetail(focusId);
   if (takeOrderCreate()) createVisible.value = true;
