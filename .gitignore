@@ -33,3 +33,6 @@ logs/
 *.log
 data/
 release/
+
+#temp
+.temp/
